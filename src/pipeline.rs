@@ -273,9 +273,11 @@ pub fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
     if let Some(t) = field("thick") {
         o.radius_frac = presets::radius_frac_for(t.trim());
     }
-    if field("cellSize").as_deref() == Some("adaptive") {
-        o.adaptive = Some(adaptive::DEFAULT_RATIO);
-    }
+    o.adaptive = match field("cellSize").as_deref() {
+        Some("adaptive") => Some(adaptive::DEFAULT_RATIO),
+        Some("adaptive_strong") => Some(adaptive::STRONG_RATIO),
+        _ => None,
+    };
     o.refine.organic_iters = match field("finish").as_deref() {
         Some("soft") => 20,
         Some("exact") => 0,
@@ -393,6 +395,9 @@ mod tests {
         ));
         let mut opts = options_from_form(|k| (k == "cellSize").then(|| "adaptive".to_string()));
         assert!(opts.adaptive.is_some());
+        let strong =
+            options_from_form(|k| (k == "cellSize").then(|| "adaptive_strong".to_string()));
+        assert_eq!(strong.adaptive, Some(adaptive::STRONG_RATIO));
         opts.cells = 120;
         opts.refine.reduction = Reduction::None;
         let out = run(input, &opts).unwrap();

@@ -49,7 +49,7 @@ close both**: the browser tab and the terminal window.
 | Option | Values |
 |---|---|
 | Number of holes | fewer / standard / more |
-| Cell size | uniform / follow the detail (smaller on thin and curved areas, same tube thickness) |
+| Cell size | uniform / follow the detail (smaller on thin and curved areas, same tube thickness) / follow the detail with more contrast |
 | Tube thickness | thin / standard (~1 mm on a 5 cm part) / thick |
 | Finish | organic (rounded joints) / soft / geometric |
 | File size | small (1M faces) / normal (2M) / large (4M) / full resolution |

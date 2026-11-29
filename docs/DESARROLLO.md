@@ -141,8 +141,14 @@ las lisas, con el **mismo grosor de tubo** en toda la pieza.
    Detalle = 1 − |suma| / área. Detecta a la vez curvatura, piezas finas
    (patas, orejas) y paredes delgadas (las dos caras se anulan), sin lanzar
    rayos. Se suaviza dos pasadas y se satura en 0,35.
-2. **Tamaño relativo** `h` entre 1/ratio y 1 (ratio por defecto 2: con 3 las
-   celdas pequeñas se cerraban con un tubo constante).
+   Esa escala diluye el relieve pequeño de una cara (ojos, nariz, dientes)
+   en la superficie que lo rodea, así que se mide también a escala fina:
+   casillas de un cuarto de celda, ángulo medio de dispersión de las normales
+   (en vez de 1 − cos, que apenas responde a curvaturas moderadas), una
+   pasada de suavizado y saturación en 0,28. Manda el mayor de los dos.
+2. **Tamaño relativo** `h` entre 1/ratio y 1. Ratio 2 por defecto; la
+   opción «más contraste» (`cellSize=adaptive_strong`) usa 3: el relieve
+   de una cara se lee mejor, pero las zonas lisas quedan muy abiertas.
 3. **Semillas** con densidad 1/h² (radio de rechazo variable) y Lloyd
    ponderado por 1/h⁴ (la densidad que en una teselación centroidal da lado h).
 4. **Malla**: se subdivide para `celdas × ratio²` (resolución de las celdas

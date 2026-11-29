@@ -49,7 +49,7 @@ las dos**: la pestaña del navegador y la ventana de terminal.
 | Opción | Valores |
 |---|---|
 | Número de agujeros | menos / estándar / más |
-| Tamaño de las celdas | uniforme / según el detalle (más pequeñas en zonas finas y curvas, mismo grosor de tubo) |
+| Tamaño de las celdas | uniforme / según el detalle (más pequeñas en zonas finas y curvas, mismo grosor de tubo) / según el detalle con más contraste |
 | Grosor de los tubos | fino / estándar (~1 mm en una pieza de 5 cm) / grueso |
 | Acabado | orgánico (uniones redondeadas) / suave / geométrico |
 | Tamaño del archivo | pequeño (1M caras) / normal (2M) / grande (4M) / sin reducir |

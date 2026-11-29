@@ -7,8 +7,11 @@
 //!    anulan (curva cerrada, pieza fina como una pata u oreja, pared
 //!    delgada con las dos caras dentro del entorno) se acerca a 1. Un solo
 //!    criterio cubre curvatura y grosor, sin lanzar rayos.
-//! 2. El detalle se suaviza (dos pasadas sobre la rejilla) y se convierte
-//!    en tamano relativo de celda `h` entre `1/ratio` y 1.
+//! 2. El detalle se suaviza (dos pasadas sobre la rejilla). Se calcula
+//!    tambien a una escala fina (casillas de un cuarto de celda) con el
+//!    angulo de dispersion de las normales, para el relieve pequeno (ojos,
+//!    dientes) que a escala gruesa se diluye; manda el mayor de los dos.
+//!    Se convierte en tamano relativo de celda `h` entre `1/ratio` y 1.
 //! 3. Semillas con densidad proporcional a `1/h^2` (muestreo con radio de
 //!    rechazo variable) y relajacion de Lloyd ponderada por `1/h^4` (la
 //!    densidad que, en una teselacion centroidal, da celdas de lado `h`).
@@ -22,21 +25,53 @@ use std::collections::HashMap;
 /// grande.
 pub const DEFAULT_RATIO: f64 = 2.0;
 
+/// Opcion «mas contraste»: celdas pequenas aun mas pequenas y grandes mas
+/// grandes (relieve de caras mas marcado, zonas lisas muy abiertas).
+pub const STRONG_RATIO: f64 = 3.0;
+
 /// El radio del tubo sale del lado de las celdas pequenas (percentil
 /// `ADAPT_REF` por area) multiplicado por este factor: asi el tubo queda
 /// parecido al de celdas uniformes sin cerrar las celdas mas pequenas.
 pub const RADIUS_SCALE: f64 = 1.3;
 
-/// Detalle a partir del cual la celda ya es la mas pequena.
+/// Escala gruesa (casillas de media celda): detalle a partir del cual la
+/// celda ya es la mas pequena. Detecta sobre todo piezas finas.
 const DETAIL_SATURATION: f64 = 0.35;
+
+/// Escala fina (casillas de un cuarto de celda, medida angular): relieve
+/// local como ojos, nariz, dientes o surcos, que a escala gruesa se diluye
+/// en la superficie que lo rodea.
+const FINE_GRID: f64 = 0.25;
+const FINE_SATURATION: f64 = 0.28;
 
 /// Tamano relativo de celda por cara, en `[1/ratio, 1]`.
 pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
-    let g = (cell_side * 0.5).max(1e-12);
-    let key = |p: Vec3| p.map(|x| (x / g).floor() as i64);
     let centers: Vec<Vec3> = (0..mesh.faces.len())
         .map(|f| mesh.triangle_center(f))
         .collect();
+    let coarse = detail_map(mesh, &centers, cell_side * 0.5, false, 2);
+    let fine = detail_map(mesh, &centers, cell_side * FINE_GRID, true, 1);
+    let ramp = |d: f64, sat: f64| {
+        let t = (d / sat).min(1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let min_h = 1.0 / ratio.max(1.0);
+    coarse
+        .iter()
+        .zip(&fine)
+        .map(|(c, f)| {
+            let t = ramp(*c, DETAIL_SATURATION).max(ramp(*f, FINE_SATURATION));
+            1.0 + (min_h - 1.0) * t
+        })
+        .collect()
+}
+
+/// Detalle por cara con casillas de lado `g` y entorno 3x3x3. `angular`:
+/// angulo medio de dispersion de las normales (normalizado a 90 grados)
+/// en vez de `1 - cos`, que realza las curvaturas moderadas.
+fn detail_map(mesh: &Mesh, centers: &[Vec3], g: f64, angular: bool, passes: usize) -> Vec<f64> {
+    let g = g.max(1e-12);
+    let key = |p: Vec3| p.map(|x| (x / g).floor() as i64);
 
     // Normal ponderada por area (= la mitad del producto vectorial) y area
     // de cada casilla.
@@ -55,7 +90,6 @@ pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
         })
     };
 
-    // Detalle de cada casilla con su entorno 3x3x3.
     let mut detail: HashMap<[i64; 3], f64> = HashMap::with_capacity(cells.len());
     for k in cells.keys() {
         let (mut n, mut a) = ([0.0; 3], 0.0);
@@ -65,12 +99,21 @@ pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
                 a += aq;
             }
         }
-        let d = if a > 0.0 { 1.0 - norm(n) / a } else { 0.0 };
+        let c = if a > 0.0 {
+            (norm(n) / a).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let d = if angular {
+            c.acos() / std::f64::consts::FRAC_PI_2
+        } else {
+            1.0 - c
+        };
         detail.insert(*k, d);
     }
 
-    // Suavizado: media ponderada por area del entorno (dos pasadas).
-    for _ in 0..2 {
+    // Suavizado: media ponderada por area del entorno.
+    for _ in 0..passes {
         let mut next = HashMap::with_capacity(detail.len());
         for k in detail.keys() {
             let (mut s, mut w) = (0.0, 0.0);
@@ -85,14 +128,9 @@ pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
         detail = next;
     }
 
-    let min_h = 1.0 / ratio.max(1.0);
     centers
         .iter()
-        .map(|c| {
-            let t = (detail.get(&key(*c)).copied().unwrap_or(0.0) / DETAIL_SATURATION).min(1.0);
-            let t = t * t * (3.0 - 2.0 * t);
-            1.0 + (min_h - 1.0) * t
-        })
+        .map(|c| detail.get(&key(*c)).copied().unwrap_or(0.0))
         .collect()
 }
 
