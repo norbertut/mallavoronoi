@@ -289,6 +289,14 @@ a:hover { color: var(--nr-graphite); }
           </select>
         </div>
         <div class="field">
+          <label for="selectCellSize" data-i18n="cells_label">Tamaño de las celdas</label>
+          <select name="cellSize" id="selectCellSize">
+            <option value="uniform" selected data-i18n="cells_uniform">Uniforme</option>
+            <option value="adaptive" data-i18n="cells_adaptive">Según el detalle</option>
+          </select>
+          <div class="hint" data-i18n="cells_hint">Según el detalle: celdas más pequeñas en las zonas finas y curvas (orejas, patas, dedos) y más grandes en las lisas, con el mismo grosor de tubo.</div>
+        </div>
+        <div class="field">
           <label for="selectThick" data-i18n="thick_label">Grosor de los tubos</label>
           <select name="thick" id="selectThick">
             <option value="thin" data-i18n="thick_thin">Fino</option>

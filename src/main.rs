@@ -1,4 +1,4 @@
-use mallavoronoi::{io, mesh, pipeline, presets, server, stats, tubes, voronoi};
+use mallavoronoi::{adaptive, io, mesh, pipeline, presets, server, stats, tubes, voronoi};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -16,6 +16,9 @@ Uso:
       --seeds N        celdas Voronoi (por defecto 641 = estandar)
       --radius-frac F  radio del tubo / lado de celda (por defecto 0.107)
       --lloyd L        relajacion de las semillas (por defecto 5)
+      --adaptive       celdas segun el detalle (pequenas en zonas finas y
+                       curvas, grandes en las lisas; mismo grosor de tubo)
+      --adapt-ratio R  diferencia maxima de tamano de celda (por defecto 2)
       --rng S          semilla aleatoria (mismo valor = mismo resultado)
       --faces N        reducir hasta N caras (por defecto 2000000)
       --reduce P       o quitar un % fijo de caras (0 = sin reducir)
@@ -225,6 +228,17 @@ fn tubes_cmd(args: &[String]) -> std::io::Result<()> {
             },
             organic_iters: opt(args, "--organic", rd.organic_iters)?,
         },
+        // --adaptive: celdas segun el detalle; --adapt-ratio R cambia la
+        // diferencia maxima de tamano (por defecto 2).
+        adaptive: if args
+            .iter()
+            .any(|a| a == "--adaptive" || a == "--adapt-ratio")
+        {
+            Some(opt(args, "--adapt-ratio", adaptive::DEFAULT_RATIO)?)
+        } else {
+            None
+        },
+        adapt_ref: opt(args, "--adapt-ref", d.adapt_ref)?,
     };
     let out = pipeline::run(io::load(input)?, &opts).map_err(std::io::Error::other)?;
     let ext = output.extension().and_then(|e| e.to_str()).unwrap_or("");

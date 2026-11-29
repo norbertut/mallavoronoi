@@ -1,6 +1,7 @@
 //! MallaVoronoi: motor de teselacion Voronoi para mallas 3D.
 //! Ver docs/DESARROLLO.md para el pipeline y las decisiones tecnicas.
 
+pub mod adaptive;
 pub mod clock;
 pub mod decimate;
 pub mod io;

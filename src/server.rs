@@ -3,7 +3,7 @@
 //!
 //! Protocolo:
 //! - POST /process, multipart/form-data con `userfile` y opciones
-//!   (`holes`, `thick`, `outFormat` (stl por defecto), `finish`,
+//!   (`holes`, `cellSize`, `thick`, `outFormat` (stl por defecto), `finish`,
 //!   `fileSize`). Responde JSON con `id`, `filename`, `faces`, `bytes`,
 //!   `seconds`, `cells`, `tube_mm`, `size_mm`.
 //! - GET /preview/<id>: malla ligera (<= 250K caras) para el visor web.

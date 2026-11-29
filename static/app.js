@@ -142,7 +142,7 @@
       if (!worker) worker = new Worker("/static/worker.js");
       const fd = new FormData(form);
       const opts = new URLSearchParams();
-      for (const k of ["holes", "thick", "finish", "fileSize", "outFormat"]) opts.set(k, fd.get(k) || "");
+      for (const k of ["holes", "cellSize", "thick", "finish", "fileSize", "outFormat"]) opts.set(k, fd.get(k) || "");
       opts.set("lang", I18N.lang);
       opts.set("ext", file.name.split(".").pop().toLowerCase());
       opts.set("name", file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_-]/g, "_") || "modelo");

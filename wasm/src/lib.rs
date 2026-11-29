@@ -4,7 +4,7 @@
 //! los resultados con `mv_result_ptr` / `mv_result_len`.
 //!
 //! Opciones: texto tipo `clave=valor&clave=valor` con las mismas claves que
-//! el formulario de la web (`holes`, `thick`, `finish`, `fileSize`,
+//! el formulario de la web (`holes`, `cellSize`, `thick`, `finish`, `fileSize`,
 //! `outFormat`, `lang`) mas `ext` (extension del fichero) y `name`.
 //!
 //! Resultados (indice de `mv_result_*`): 0 = fichero de salida, 1 = vista

@@ -124,6 +124,32 @@ Diferencias con la aplicación:
 - **3MF sin soldar vértices.** Ya viene indexado; soldar pegaría objetos que se
   tocan y quitar caras de área cero abriria agujeros.
 
+## Celdas según el detalle (`adaptive.rs`)
+
+Opción «Tamaño de las celdas: según el detalle» (`cellSize=adaptive`,
+`--adaptive` en la CLI). Celdas pequeñas en zonas finas y curvas, grandes en
+las lisas, con el **mismo grosor de tubo** en toda la pieza.
+
+1. **Mapa de detalle**: rejilla de media celda; en cada casilla se suman las
+   normales (ponderadas por área) de un entorno de unas 1,5 celdas.
+   Detalle = 1 − |suma| / área. Detecta a la vez curvatura, piezas finas
+   (patas, orejas) y paredes delgadas (las dos caras se anulan), sin lanzar
+   rayos. Se suaviza dos pasadas y se satura en 0,35.
+2. **Tamaño relativo** `h` entre 1/ratio y 1 (ratio por defecto 2: con 3 las
+   celdas pequeñas se cerraban con un tubo constante).
+3. **Semillas** con densidad 1/h² (radio de rechazo variable) y Lloyd
+   ponderado por 1/h⁴ (la densidad que en una teselación centroidal da lado h).
+4. **Malla**: se subdivide para `celdas × ratio²` (resolución de las celdas
+   pequeñas); los puntos de cada curva van cada `lado_mínimo / 6`.
+5. **Grosor**: radio = `radius_frac × min(1,3 × P10 del lado, lado uniforme)`.
+   El percentil 10 (por área) evita que el tubo cierre las celdas pequeñas;
+   el ×1,3 lo acerca al grosor uniforme; el tope evita que piezas con poco
+   detalle (pato, ogro) salgan más gruesas que en modo uniforme.
+
+Probado con el sapo, el bulldog, el ogro, el pato y Stitch (renders en las
+notas privadas). Pendiente: en bases planas muy finas (ogro) las celdas
+quedan algo apretadas.
+
 ## Varias piezas
 
 Cada pieza conexa se procesa por separado y en su sitio (`pipeline::run`):
@@ -218,5 +244,7 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       no iframe).
 - [x] Validar el 3MF exportado: Norbert lo ha abierto bien en 3D Builder y
       OrcaSlicer.
+- [x] **Celdas según el detalle** (ver sección propia). Ajuste fino
+      pendiente con más modelos.
 - [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
       se usan las del sistema).

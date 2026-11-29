@@ -11,8 +11,9 @@
 
 use crate::clock::Timer;
 use crate::mesh::{self, Mesh};
+use crate::rng::Rng;
 use crate::tubes::{self, Blend, Reduction, RefineOpts, TubeParams};
-use crate::{presets, voronoi};
+use crate::{adaptive, presets, voronoi};
 use std::ops::Range;
 
 /// Limite de caras al subdividir la entrada (por pieza).
@@ -20,6 +21,9 @@ pub const MAX_SUBDIVIDED_FACES: usize = 2_000_000;
 
 /// Por debajo de estas celdas una pieza no se procesa (no caben agujeros).
 pub const MIN_CELLS_PER_PIECE: usize = 12;
+
+/// Percentil del lado de celda que fija el grosor con celdas adaptativas.
+pub const ADAPT_REF: f64 = 0.1;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -37,6 +41,12 @@ pub struct Options {
     pub blend_frac: Option<f64>,
     pub blend_mode: Option<Blend>,
     pub refine: RefineOpts,
+    /// Celdas segun el detalle: diferencia maxima de lado entre la celda mas
+    /// pequena y la mas grande (None = celdas uniformes).
+    pub adaptive: Option<f64>,
+    /// Con celdas adaptativas, el radio del tubo se calcula con este
+    /// percentil (por area) del lado de celda.
+    pub adapt_ref: f64,
 }
 
 impl Default for Options {
@@ -50,6 +60,8 @@ impl Default for Options {
             blend_frac: None,
             blend_mode: None,
             refine: RefineOpts::default(),
+            adaptive: None,
+            adapt_ref: ADAPT_REF,
         }
     }
 }
@@ -111,15 +123,22 @@ fn run_piece(
     refine: &RefineOpts,
 ) -> Result<PieceResult, String> {
     let t = Timer::start();
-    let m = mesh::ensure_resolution(input, cells, MAX_SUBDIVIDED_FACES);
-    let c = voronoi::generate_curves(&m, cells, rng, opts.lloyd);
+    let (c, ref_side) = match opts.adaptive {
+        Some(ratio) if ratio > 1.0 => adaptive_curves(input, cells, rng, opts, ratio),
+        _ => {
+            let m = mesh::ensure_resolution(input, cells, MAX_SUBDIVIDED_FACES);
+            let c = voronoi::generate_curves(&m, cells, rng, opts.lloyd);
+            let side = c.cell_side;
+            (c, side)
+        }
+    };
     if c.paths.is_empty() {
         return Err(
             "No se generaron curvas Voronoi (malla demasiado pequena o degenerada).".into(),
         );
     }
     let t_voronoi = t.secs();
-    let r = c.cell_side * opts.radius_frac;
+    let r = ref_side * opts.radius_frac;
     let mut p = TubeParams::for_radius(r);
     if let Some(v) = opts.voxel_frac {
         p.voxel = v * r;
@@ -141,6 +160,33 @@ fn run_piece(
         loose_removed,
         t_voronoi,
     })
+}
+
+/// Curvas con celdas segun el detalle (ver `adaptive`). Devuelve tambien
+/// el lado de referencia para el grosor del tubo, el mismo en toda la pieza.
+fn adaptive_curves(
+    input: Mesh,
+    cells: usize,
+    rng: u64,
+    opts: &Options,
+    ratio: f64,
+) -> (voronoi::VoronoiCurves, f64) {
+    let cell_side = (input.area() / cells.max(1) as f64).sqrt();
+    // Resolucion suficiente para las celdas mas pequenas.
+    let fine = (cells as f64 * ratio * ratio) as usize;
+    let m = mesh::ensure_resolution(input, fine, MAX_SUBDIVIDED_FACES);
+    let h = adaptive::size_field(&m, cell_side, ratio);
+    let sides = adaptive::local_sides(&m, &h, cells);
+    let mut seeds = adaptive::sample_seeds(&m, &sides, cells, &mut Rng::new(rng));
+    adaptive::lloyd_weighted(&m, &sides, &mut seeds, opts.lloyd);
+    let min_side = adaptive::side_percentile(&m, &sides, 0.02);
+    // Nunca mas grueso que con celdas uniformes.
+    let ref_side = (adaptive::side_percentile(&m, &sides, opts.adapt_ref) * adaptive::RADIUS_SCALE)
+        .min(cell_side);
+    (
+        voronoi::curves_from_seeds(&m, seeds, cell_side, min_side / 6.0),
+        ref_side,
+    )
 }
 
 pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
@@ -226,6 +272,9 @@ pub fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
     }
     if let Some(t) = field("thick") {
         o.radius_frac = presets::radius_frac_for(t.trim());
+    }
+    if field("cellSize").as_deref() == Some("adaptive") {
+        o.adaptive = Some(adaptive::DEFAULT_RATIO);
     }
     o.refine.organic_iters = match field("finish").as_deref() {
         Some("soft") => 20,
@@ -332,6 +381,23 @@ mod tests {
         // La pieza diminuta sigue en su sitio.
         let (lo, hi) = out.mesh.bounds();
         assert!(hi[1] > 39.0 && lo[0] < 0.0);
+    }
+
+    #[test]
+    fn celdas_adaptativas_dan_malla_cerrada() {
+        let p = TubeParams::for_radius(4.0);
+        let mut input = build_tubes(&[vec![[0.0, 0.0, 0.0], [30.0, 0.0, 0.0]]], &p);
+        input.append(&build_tubes(
+            &[vec![[34.0, 0.0, 0.0], [60.0, 0.0, 0.0]]],
+            &TubeParams::for_radius(1.0),
+        ));
+        let mut opts = options_from_form(|k| (k == "cellSize").then(|| "adaptive".to_string()));
+        assert!(opts.adaptive.is_some());
+        opts.cells = 120;
+        opts.refine.reduction = Reduction::None;
+        let out = run(input, &opts).unwrap();
+        assert!(out.curves > 0);
+        assert!(out.mesh.is_watertight());
     }
 
     #[test]

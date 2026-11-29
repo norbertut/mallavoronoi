@@ -37,6 +37,18 @@ pub fn generate_curves(
     }
     sampling::lloyd_relax(mesh, &mut seeds, lloyd);
     let cell_side = (mesh.area() / seeds.len().max(1) as f64).sqrt();
+    curves_from_seeds(mesh, seeds, cell_side, cell_side / 6.0)
+}
+
+/// Curvas Voronoi de unas semillas ya colocadas. `cell_side` es el lado de
+/// celda de referencia (para descartar curvas diminutas) y `spacing` la
+/// distancia entre puntos de cada curva.
+pub fn curves_from_seeds(
+    mesh: &Mesh,
+    seeds: Vec<Vec3>,
+    cell_side: f64,
+    spacing: f64,
+) -> VoronoiCurves {
     let empty = |seeds| VoronoiCurves {
         paths: Vec::new(),
         seeds,
@@ -114,10 +126,10 @@ pub fn generate_curves(
         let path = cut_big_jumps(path);
         let path = trim_spikes(path);
         let length = polyline_length(&path);
-        if length < cell_side * 0.05 {
+        if length < spacing * 0.3 {
             continue;
         }
-        paths.push(simplify(&path, length, cell_side / 6.0));
+        paths.push(simplify(&path, length, spacing));
     }
 
     VoronoiCurves {
