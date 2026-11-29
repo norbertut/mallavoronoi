@@ -201,10 +201,13 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       `mallavoronoi-web`).
 - [ ] **Varios núcleos en la web** (opcional): hilos de WebAssembly con Rust
       nightly (`build-std`, atomics) y cabeceras COOP/COEP.
-- [ ] **Publicación web**: Cloudflare Pages en un subdominio
-      (p. ej. `mallavoronoi.norbertrovira.com`) con las cabeceras COOP/COEP para
-      usar varios núcleos; enlazado desde `norbertrovira.com/MallaVoronoi`
-      (enlace, no iframe: dentro de un iframe se pierden esas cabeceras).
-- [ ] Validar el 3MF exportado abriendolo en un slicer.
+- [ ] **Publicación web** en `https://mallavoronoi.norbertrovira.com`
+      (Cloudflare Pages, proyecto `mallavoronoi`): el trabajo
+      `publicar-web` de `.github/workflows/compilar.yml` sube `web/dist` en
+      cada push a `main` con `wrangler`. Falta que Norbert añada los secretos
+      `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en GitHub y el dominio
+      personalizado en Pages. Enlazar desde `norbertrovira.com/MallaVoronoi`
+      (enlace, no iframe).
+- [ ] Validar el 3MF exportado abriéndolo en un slicer.
 - [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
       se usan las del sistema).
