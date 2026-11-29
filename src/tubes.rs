@@ -547,7 +547,7 @@ pub fn build_tubes_refined(
     adj.laplacian(&mut mesh.vertices, opts.organic_iters, 0.8);
     drop(adj);
     if let Some(target) = opts.reduction.target(mesh.faces.len()) {
-        mesh = crate::decimate::decimate(&mesh, target);
+        mesh = crate::decimate::decimate(mesh, target);
         // Los vertices colapsados quedan cerca de la superficie, no encima.
         // Con suavizado organico no se proyecta: desharia el redondeo.
         if opts.organic_iters == 0 {

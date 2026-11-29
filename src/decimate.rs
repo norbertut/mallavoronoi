@@ -229,9 +229,12 @@ fn edges_par(faces: &[[u32; 3]]) -> Vec<[u32; 2]> {
     let mut e: Vec<[u32; 2]> = faces
         .par_iter()
         .flat_map_iter(|f| {
-            (0..3).map(move |k| {
+            // En una malla cerrada cada arista sale en dos caras, una en cada
+            // sentido: basta con la de a < b (la mitad de memoria). El dedup
+            // cubre mallas que no sean del todo cerradas.
+            (0..3).filter_map(move |k| {
                 let (a, b) = (f[k], f[(k + 1) % 3]);
-                if a < b { [a, b] } else { [b, a] }
+                (a < b).then_some([a, b])
             })
         })
         .collect();
@@ -249,78 +252,99 @@ fn pass(
     target_faces: usize,
     ratio: &mut f64,
 ) -> usize {
-    let edges = edges_par(faces);
-    let cands: Vec<Candidate> = edges
-        .par_iter()
-        .map(|&[a, b]| candidate(pos, quad, a, b))
-        .collect();
-    if cands.is_empty() {
-        return 0;
-    }
-    // Umbral: tantos candidatos como hagan falta para llegar al objetivo en
-    // esta pasada (segun `ratio`), sin pasar de PASS_FRACTION.
-    let needed = (faces.len().saturating_sub(target_faces)).div_ceil(2);
-    let want = (needed as f64 / *ratio).ceil() as usize;
-    let k = want
-        .min((cands.len() as f64 * PASS_FRACTION) as usize)
-        .clamp(1, cands.len() - 1);
-    let mut costs: Vec<f64> = cands.par_iter().map(|c| c.cost).collect();
-    let threshold = *costs.select_nth_unstable_by(k, f64::total_cmp).1;
+    // Memoria: con 6-7M de caras esta pasada es el pico de todo el proceso
+    // (en la version web el limite es de unos 2 GB). Por eso solo se guardan
+    // los candidatos bajo el umbral y cada estructura se libera en cuanto
+    // deja de hacer falta. El resultado es el mismo que guardandolo todo.
+    let (face_alive, faces_left) = {
+        let cands = {
+            let edges = edges_par(faces);
+            if edges.is_empty() {
+                return 0;
+            }
+            let costs: Vec<f64> = edges
+                .par_iter()
+                .map(|&[a, b]| candidate(pos, quad, a, b).cost)
+                .collect();
+            // Umbral: tantos candidatos como hagan falta para llegar al
+            // objetivo en esta pasada (segun `ratio`), sin pasar de
+            // PASS_FRACTION.
+            let needed = (faces.len().saturating_sub(target_faces)).div_ceil(2);
+            let want = (needed as f64 / *ratio).ceil() as usize;
+            let k = want
+                .min((edges.len() as f64 * PASS_FRACTION) as usize)
+                .clamp(1, edges.len() - 1);
+            let threshold = {
+                let mut sel = costs.clone();
+                *sel.select_nth_unstable_by(k, f64::total_cmp).1
+            };
+            // Solo la pareja de vertices, en el mismo orden que las aristas
+            // (orden de memoria). El destino se recalcula al usarla: da lo
+            // mismo porque sus vertices no cambian en esta pasada (`locked`).
+            edges
+                .par_iter()
+                .zip(costs.par_iter())
+                .filter(|(_, c)| **c <= threshold)
+                .map(|(e, _)| *e)
+                .collect::<Vec<[u32; 2]>>()
+        };
 
-    let n = pos.len();
-    let mut deg = vec![0u32; n];
-    for f in faces.iter() {
-        for &v in f {
-            deg[v as usize] += 1;
+        let n = pos.len();
+        let mut deg = vec![0u32; n];
+        for f in faces.iter() {
+            for &v in f {
+                deg[v as usize] += 1;
+            }
         }
-    }
-    let mut vfaces: Vec<Vec<u32>> = deg
-        .iter()
-        .map(|&d| Vec::with_capacity(d as usize + 4))
-        .collect();
-    for (fi, f) in faces.iter().enumerate() {
-        for &v in f {
-            vfaces[v as usize].push(fi as u32);
+        let mut vfaces: Vec<Vec<u32>> = deg
+            .iter()
+            .map(|&d| Vec::with_capacity(d as usize + 4))
+            .collect();
+        drop(deg);
+        for (fi, f) in faces.iter().enumerate() {
+            for &v in f {
+                vfaces[v as usize].push(fi as u32);
+            }
         }
-    }
-    let nf = faces.len();
-    let mut st = State {
-        pos,
-        quad,
-        faces,
-        face_alive: vec![true; nf],
-        vfaces,
+        let nf = faces.len();
+        let mut st = State {
+            pos,
+            quad,
+            faces,
+            face_alive: vec![true; nf],
+            vfaces,
+        };
+        // Un vertice que ya se movio (o desaparecio) en esta pasada tiene
+        // costes caducados: espera a la siguiente.
+        let mut locked = vec![false; n];
+        let mut faces_left = nf;
+        let (mut considered, mut collapsed) = (0usize, 0usize);
+        for &[a, b] in &cands {
+            if faces_left <= target_faces {
+                break;
+            }
+            considered += 1;
+            if locked[a as usize] || locked[b as usize] {
+                continue;
+            }
+            let c = candidate(st.pos, st.quad, a, b);
+            if !st.can_collapse(c.a, c.b, c.target) {
+                continue;
+            }
+            faces_left -= st.collapse(c.a, c.b, c.target);
+            collapsed += 1;
+            locked[c.a as usize] = true;
+            locked[c.b as usize] = true;
+        }
+        if considered > 0 {
+            *ratio = (collapsed as f64 / considered as f64).clamp(0.05, 1.0);
+        }
+        (st.face_alive, faces_left)
     };
-    // Un vertice que ya se movio (o desaparecio) en esta pasada tiene costes
-    // caducados: espera a la siguiente.
-    let mut locked = vec![false; n];
-    let mut faces_left = nf;
-    let (mut considered, mut collapsed) = (0usize, 0usize);
-    for c in &cands {
-        if faces_left <= target_faces {
-            break;
-        }
-        if c.cost > threshold {
-            continue;
-        }
-        considered += 1;
-        if locked[c.a as usize] || locked[c.b as usize] {
-            continue;
-        }
-        if !st.can_collapse(c.a, c.b, c.target) {
-            continue;
-        }
-        faces_left -= st.collapse(c.a, c.b, c.target);
-        collapsed += 1;
-        locked[c.a as usize] = true;
-        locked[c.b as usize] = true;
-    }
-    if considered > 0 {
-        *ratio = (collapsed as f64 / considered as f64).clamp(0.05, 1.0);
-    }
+    let nf = face_alive.len();
+    let n = pos.len();
 
     // Compactar: caras vivas y vertices usados (con su cuadrica).
-    let face_alive = st.face_alive;
     let mut k = 0;
     faces.retain(|_| {
         k += 1;
@@ -346,12 +370,15 @@ fn pass(
 
 /// Reduce la malla hasta `target_faces` caras (o hasta donde se pueda sin
 /// romperla). Devuelve una malla nueva compacta.
-pub fn decimate(mesh: &Mesh, target_faces: usize) -> Mesh {
+/// Toma la malla en propiedad para no duplicarla en memoria.
+pub fn decimate(mesh: Mesh, target_faces: usize) -> Mesh {
     if target_faces >= mesh.faces.len() {
-        return mesh.clone();
+        return mesh;
     }
-    let mut pos = mesh.vertices.clone();
-    let mut faces = mesh.faces.clone();
+    let Mesh {
+        vertices: mut pos,
+        mut faces,
+    } = mesh;
     let mut quad = vec![Quadric::default(); pos.len()];
     for f in &faces {
         let p = f.map(|v| pos[v as usize]);
@@ -385,7 +412,7 @@ mod tests {
     fn halves_a_capsule_and_keeps_it_closed() {
         let paths = vec![vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]];
         let m = build_tubes(&paths, &TubeParams::for_radius(1.0));
-        let d = decimate(&m, m.faces.len() / 2);
+        let d = decimate(m.clone(), m.faces.len() / 2);
         assert!(d.faces.len() <= m.faces.len() / 2 + 2);
         assert!(d.is_watertight());
         let expected = PI * 10.0 + 4.0 / 3.0 * PI;
@@ -401,7 +428,7 @@ mod tests {
             vec![c, [-2.5, -4.3, 0.0]],
         ];
         let m = build_tubes(&paths, &TubeParams::for_radius(0.7));
-        let d = decimate(&m, m.faces.len() / 4);
+        let d = decimate(m.clone(), m.faces.len() / 4);
         assert!(d.is_watertight());
         assert!(d.faces.len() <= m.faces.len() / 4 + 2);
     }

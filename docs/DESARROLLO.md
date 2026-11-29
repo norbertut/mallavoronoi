@@ -54,8 +54,14 @@ Diferencias con la aplicación:
 
 - Un solo núcleo (en el navegador no hay hilos sin COOP/COEP y una compilación
   especial): el cilindro estándar tarda ~36 s (la aplicación, ~8 s).
-- Memoria: el proceso usa ~1,7 GB; cabe en el límite de 4 GB de los navegadores
-  de escritorio, no en muchos móviles. Por eso la web oculta "Sin reducir".
+- Memoria: ~1,05 GB con las opciones estándar y ~1,45 GB con «más agujeros»
+  (antes 1,8 y 2,5 GB). El tamaño del archivo de entrada apenas cuenta: la
+  malla intermedia (~6,7M de caras) depende del número de celdas. Aunque
+  wasm32 admite 4 GB, según el navegador y la RAM del equipo puede fallar a
+  partir de ~2 GB. El pico está en la primera pasada de la reducción
+  (`decimate.rs`): se guardan solo los candidatos bajo el umbral (como
+  pareja de vértices) y cada estructura se libera en cuanto deja de hacer
+  falta. La web oculta "Sin reducir".
 - La página avisa de que es más lenta y enlaza a la descarga de la aplicación.
 
 ### Publicación en Cloudflare Pages

@@ -298,7 +298,7 @@ pub const PREVIEW_FACES: usize = 250_000;
 pub fn preview_bytes(mesh: &crate::mesh::Mesh) -> Vec<u8> {
     let small;
     let m = if mesh.faces.len() > PREVIEW_FACES {
-        small = crate::decimate::decimate(mesh, PREVIEW_FACES);
+        small = crate::decimate::decimate(mesh.clone(), PREVIEW_FACES);
         &small
     } else {
         mesh
