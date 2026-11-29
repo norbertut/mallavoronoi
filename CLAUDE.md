@@ -18,7 +18,8 @@ un solo binario con app web local + CLI. Repositorio público (GPL-3.0).
 ## Reglas
 
 - Todo en español de España (código comentado, documentación, commits, textos
-  de la web).
+  de la web). La documentación y los textos de la web, **siempre con tildes**
+  (los comentarios del código pueden ir sin ellas).
 - La web es bilingue: cualquier texto nuevo de la interfaz va en `static/i18n.js`
   en español y en inglés (y con `data-i18n` en el HTML). Si cambias el README,
   actualiza también `README.en.md`.
