@@ -1,5 +1,7 @@
 # MallaVoronoi
 
+*[Read in English](README.en.md)*
+
 Convierte una pieza 3D en una malla Voronoi: una red de tubos con agujeros
 organicos, de una sola pieza y cerrada (watertight), lista para imprimir en 3D.
 
@@ -21,7 +23,9 @@ Abre el ejecutable (`mallavoronoi.exe` en Windows). Se abre el navegador en
 2. Elige las opciones.
 3. Revisa el resultado en el visor 3D y descargalo.
 
-Para salir, cierra la ventana de la consola.
+La interfaz esta en espanol o ingles (ES | EN en la cabecera; por defecto
+sigue el idioma del navegador, o se fuerza con `?lang=en`). Para salir, cierra
+la ventana de la consola.
 
 | Opcion | Valores |
 |---|---|

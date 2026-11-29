@@ -19,6 +19,9 @@ un solo binario con app web local + CLI. Repositorio publico (GPL-3.0).
 
 - Todo en espanol de Espana (codigo comentado, documentacion, commits, textos
   de la web).
+- La web es bilingue: cualquier texto nuevo de la interfaz va en `static/i18n.js`
+  en espanol y en ingles (y con `data-i18n` en el HTML). Si cambias el README,
+  actualiza tambien `README.en.md`.
 - El frontend (`static/`) sigue la guia de estilo NormakeR de Norbert (su
   ruta esta en `../mallavoronoi-privado/LEEME.md`). Respetarla en cualquier
   cambio de la web: grafito #131418 + naranja #FF914D, texto naranja sobre

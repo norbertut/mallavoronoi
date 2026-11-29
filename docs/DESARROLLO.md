@@ -23,10 +23,20 @@ proceso (`src/pipeline.rs`).
 | `src/stats.rs` | Metricas: grosor, agujeros, anillos de corte |
 | `src/kdtree.rs`, `src/rng.rs` | KD-tree y generador aleatorio reproducible |
 | `build.rs` | Mete `static/` dentro del binario |
-| `static/` | Frontend: `index.html`, `app.js`, `viewer.js` (visor WebGL2 propio) |
+| `static/` | Frontend: `index.html`, `app.js`, `viewer.js` (visor WebGL2 propio), `i18n.js` (textos ES/EN) |
 
 Dependencias: `rayon` (paralelismo), `tiny_http` (servidor), `miniz_oxide`
 (deflate). Todo Rust puro: compila igual en Windows, macOS y Linux.
+
+## Idiomas
+
+- Web en espanol e ingles: cada texto lleva `data-i18n="clave"` y sus dos
+  versiones estan en `static/i18n.js`. Idioma: `?lang=` > eleccion guardada >
+  idioma del navegador. Numeros con coma decimal en espanol y punto en ingles.
+- El servidor responde los errores en el idioma del campo `lang` del
+  formulario (o `?lang=`, o Accept-Language). Los detalles del motor estan en
+  espanol; los habituales se traducen en `Lang::detail` (`src/server.rs`).
+- La CLI y la documentacion tecnica estan en espanol; `README.en.md` en ingles.
 
 ## Pipeline
 

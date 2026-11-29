@@ -86,32 +86,119 @@ fn json_error(code: u16, msg: &str) -> Response<std::io::Cursor<Vec<u8>>> {
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
 }
 
+/// Idioma de los mensajes de error.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Lang {
+    Es,
+    En,
+}
+
+impl Lang {
+    fn parse(s: &str) -> Option<Lang> {
+        match s.trim() {
+            "es" => Some(Lang::Es),
+            "en" => Some(Lang::En),
+            _ => None,
+        }
+    }
+    /// Del parametro `?lang=` o, si no viene, de la cabecera Accept-Language
+    /// (espanol si empieza por "es" o no hay cabecera; ingles en otro caso).
+    fn of_request(req: &Request) -> Lang {
+        let query = req.url().split_once('?').map(|(_, q)| q).unwrap_or("");
+        if let Some(l) = query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("lang="))
+            .and_then(Lang::parse)
+        {
+            return l;
+        }
+        let accept = req
+            .headers()
+            .iter()
+            .find(|h| h.field.equiv("Accept-Language"))
+            .map(|h| h.value.as_str().to_ascii_lowercase())
+            .unwrap_or_default();
+        if accept.is_empty() || accept.starts_with("es") {
+            Lang::Es
+        } else {
+            Lang::En
+        }
+    }
+    fn pick<'a>(self, es: &'a str, en: &'a str) -> &'a str {
+        if self == Lang::En { en } else { es }
+    }
+
+    /// Traduce los detalles de error mas habituales del motor (que estan en
+    /// espanol). Los poco frecuentes se quedan como estan.
+    fn detail(self, msg: &str) -> String {
+        if self == Lang::Es {
+            return msg.to_string();
+        }
+        const KNOWN: &[(&str, &str)] = &[
+            (
+                "El archivo no contiene una malla triangular valida.",
+                "The file does not contain a valid triangle mesh.",
+            ),
+            (
+                "STL no reconocido (ni binario ni ascii).",
+                "Unrecognised STL (neither binary nor ASCII).",
+            ),
+            ("3MF: no es un ZIP valido", "3MF: not a valid ZIP file"),
+            (
+                "3MF: no contiene ninguna malla colocada en la cama",
+                "3MF: no mesh placed on the build plate",
+            ),
+            ("3MF: ZIP truncado", "3MF: truncated ZIP file"),
+            (
+                "No se generaron curvas Voronoi (malla demasiado pequena o degenerada).",
+                "No Voronoi curves were generated (mesh too small or degenerate).",
+            ),
+            (
+                "La malla resultante esta vacia.",
+                "The resulting mesh is empty.",
+            ),
+        ];
+        KNOWN
+            .iter()
+            .find(|(es, _)| msg.contains(es))
+            .map_or_else(|| msg.to_string(), |(es, en)| msg.replace(es, en))
+    }
+}
+
 fn handle(mut req: Request) {
     let url = req.url().split('?').next().unwrap_or("/").to_string();
     let method = req.method().clone();
+    let lang = Lang::of_request(&req);
+    let not_found = || json_error(404, lang.pick("No encontrado", "Not found"));
     let result = match (method, url.as_str()) {
-        (Method::Get, "/") => serve_static("/static/index.html"),
-        (Method::Get, "/favicon.ico") => serve_static("/static/favicon.svg"),
-        (Method::Get, path) if path.starts_with("/static/") => serve_static(path),
+        (Method::Get, "/") => serve_static("/static/index.html").unwrap_or_else(not_found),
+        (Method::Get, "/favicon.ico") => {
+            serve_static("/static/favicon.svg").unwrap_or_else(not_found)
+        }
+        (Method::Get, path) if path.starts_with("/static/") => {
+            serve_static(path).unwrap_or_else(not_found)
+        }
         (Method::Get, path) if path.starts_with("/preview/") => {
-            serve_result(&path["/preview/".len()..], false)
+            serve_result(&path["/preview/".len()..], false, lang)
         }
         (Method::Get, path) if path.starts_with("/download/") => {
-            serve_result(&path["/download/".len()..], true)
+            serve_result(&path["/download/".len()..], true, lang)
         }
-        (Method::Post, "/process") => process(&mut req),
-        _ => json_error(404, "No encontrado"),
+        (Method::Post, "/process") => process(&mut req, lang),
+        _ => not_found(),
     };
     let _ = req.respond(result);
 }
 
-fn serve_static(path: &str) -> Response<std::io::Cursor<Vec<u8>>> {
-    match embedded::FILES.iter().find(|(p, _, _)| *p == path) {
-        Some((_, data, mime)) => Response::from_data(data.to_vec())
-            .with_header(header("Content-Type", mime))
-            .with_header(header("Cache-Control", "no-cache")),
-        None => json_error(404, "No encontrado"),
-    }
+fn serve_static(path: &str) -> Option<Response<std::io::Cursor<Vec<u8>>>> {
+    embedded::FILES
+        .iter()
+        .find(|(p, _, _)| *p == path)
+        .map(|(_, data, mime)| {
+            Response::from_data(data.to_vec())
+                .with_header(header("Content-Type", mime))
+                .with_header(header("Cache-Control", "no-cache"))
+        })
 }
 
 /// Un campo de un formulario multipart.
@@ -218,7 +305,7 @@ fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
     o
 }
 
-fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
+fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> {
     let ctype = req
         .headers()
         .iter()
@@ -230,7 +317,13 @@ fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
         .find_map(|p| p.trim().strip_prefix("boundary="))
         .map(|b| b.trim_matches('"').to_string())
     else {
-        return json_error(400, "Se esperaba un formulario multipart.");
+        return json_error(
+            400,
+            lang.pick(
+                "Se esperaba un formulario multipart.",
+                "A multipart form was expected.",
+            ),
+        );
     };
     let mut body = Vec::new();
     if let Err(e) = req
@@ -238,10 +331,22 @@ fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
         .take(MAX_UPLOAD as u64 + 1)
         .read_to_end(&mut body)
     {
-        return json_error(400, &format!("No se pudo leer la subida: {e}"));
+        return json_error(
+            400,
+            &format!(
+                "{}: {e}",
+                lang.pick("No se pudo leer la subida", "Could not read the upload")
+            ),
+        );
     }
     if body.len() > MAX_UPLOAD {
-        return json_error(400, "Archivo demasiado grande (maximo 512 MB).");
+        return json_error(
+            400,
+            lang.pick(
+                "Archivo demasiado grande (máximo 512 MB).",
+                "File too large (maximum 512 MB).",
+            ),
+        );
     }
     let parts = parse_multipart(&body, &boundary);
     let field = |k: &str| {
@@ -250,15 +355,29 @@ fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
             .find(|p| p.name == k)
             .map(|p| String::from_utf8_lossy(p.data).to_string())
     };
+    // El idioma elegido en la pagina manda sobre el del navegador.
+    let lang = field("lang")
+        .as_deref()
+        .and_then(Lang::parse)
+        .unwrap_or(lang);
     let Some(file) = parts
         .iter()
         .find(|p| p.name == "userfile" && p.filename.is_some())
     else {
-        return json_error(400, "No se ha enviado ningun archivo.");
+        return json_error(
+            400,
+            lang.pick("No se ha enviado ningún archivo.", "No file was sent."),
+        );
     };
     let filename = file.filename.clone().unwrap_or_default();
     if filename.is_empty() || file.data.is_empty() {
-        return json_error(400, "No se ha seleccionado ningun archivo.");
+        return json_error(
+            400,
+            lang.pick(
+                "No se ha seleccionado ningún archivo.",
+                "No file was selected.",
+            ),
+        );
     }
     let ext = std::path::Path::new(&filename)
         .extension()
@@ -269,7 +388,9 @@ fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
         return json_error(
             400,
             &format!(
-                "Formato no soportado: .{ext}. Formatos validos: {}",
+                "{} .{ext}. {}: {}",
+                lang.pick("Formato no soportado:", "Unsupported format:"),
+                lang.pick("Formatos válidos", "Valid formats"),
                 io::SUPPORTED_INPUT.join(", ")
             ),
         );
@@ -292,15 +413,38 @@ fn process(req: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
     );
     let mesh = match io::load_bytes(file.data, &ext) {
         Ok(m) => m,
-        Err(e) => return json_error(400, &format!("No se pudo leer la malla: {e}")),
+        Err(e) => {
+            return json_error(
+                400,
+                &format!(
+                    "{}: {}",
+                    lang.pick("No se pudo leer la malla", "Could not read the mesh"),
+                    lang.detail(&e.to_string())
+                ),
+            );
+        }
     };
     let out = match pipeline::run(mesh, &opts) {
         Ok(o) => o,
-        Err(e) => return json_error(500, &format!("Error al procesar: {e}")),
+        Err(e) => {
+            return json_error(
+                500,
+                &format!(
+                    "{}: {}",
+                    lang.pick("Error al procesar", "Processing error"),
+                    lang.detail(&e)
+                ),
+            );
+        }
     };
     let bytes = match io::to_bytes(&out.mesh, out_ext) {
         Ok(b) => b,
-        Err(e) => return json_error(500, &format!("Error al guardar: {e}")),
+        Err(e) => {
+            return json_error(
+                500,
+                &format!("{}: {e}", lang.pick("Error al guardar", "Saving error")),
+            );
+        }
     };
     let preview = preview_bytes(&out.mesh);
     println!(
@@ -398,12 +542,15 @@ fn store_result(filename: String, file: Vec<u8>, preview: Vec<u8>) -> String {
 }
 
 /// GET /preview/<id> y /download/<id>.
-fn serve_result(id: &str, download: bool) -> Response<std::io::Cursor<Vec<u8>>> {
+fn serve_result(id: &str, download: bool, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> {
     let r = RESULTS.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = r.iter().find(|s| s.id == id) else {
         return json_error(
             404,
-            "Resultado no disponible (se guardan los 3 ultimos). Vuelve a procesar el modelo.",
+            lang.pick(
+                "Resultado no disponible (se guardan los 3 últimos). Vuelve a procesar el modelo.",
+                "Result no longer available (only the last 3 are kept). Process the model again.",
+            ),
         );
     };
     if download {
@@ -452,6 +599,19 @@ Content-Type: application/octet-stream\r\n\r\n\x00\x01\r\n\r\n\r\n--XyZ--\r\n";
         assert_eq!(o.radius_frac, presets::RADIUS_FRAC_THICK);
         assert_eq!(o.refine.organic_iters, 0);
         assert_eq!(o.refine.reduction, Reduction::None);
+    }
+
+    #[test]
+    fn idioma_de_los_mensajes() {
+        assert_eq!(Lang::parse("en"), Some(Lang::En));
+        assert_eq!(Lang::parse("fr"), None);
+        assert_eq!(Lang::En.pick("hola", "hello"), "hello");
+        assert_eq!(Lang::Es.pick("hola", "hello"), "hola");
+        assert_eq!(
+            Lang::En.detail("3MF: no es un ZIP valido"),
+            "3MF: not a valid ZIP file"
+        );
+        assert_eq!(Lang::En.detail("otro error raro"), "otro error raro");
     }
 
     #[test]

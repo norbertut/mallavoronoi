@@ -69,6 +69,12 @@ a:hover { color: var(--nr-graphite); }
 .brand-name { font-weight: 600; font-size: 1.1rem; }
 .site-header nav a { color: var(--nr-light); text-decoration: none; font-weight: 600; }
 .site-header nav a:hover { color: var(--nr-orange); }
+.site-header nav { display: flex; align-items: center; gap: 20px; }
+.lang { display: flex; align-items: center; gap: 4px; font-family: var(--nr-font-mono); font-size: .85rem; color: var(--nr-steel); }
+.lang button { background: none; border: none; padding: 4px 6px; cursor: pointer; font: inherit; color: var(--nr-light); letter-spacing: 1px; }
+.lang button:hover { color: var(--nr-orange); }
+.lang button.active { color: var(--nr-orange); font-weight: 600; }
+@media (max-width: 480px) { .site-header .site-link { display: none; } }
 
 /* Hero */
 .hero {
@@ -190,15 +196,18 @@ a:hover { color: var(--nr-graphite); }
       <span class="brand-nr">NR</span>
       <span class="brand-name">Norbert Rovira</span>
     </a>
-    <nav><a href="https://norbertrovira.com" target="_blank" rel="noopener">norbertrovira.com</a></nav>
+    <nav>
+      <a class="site-link" href="https://norbertrovira.com" target="_blank" rel="noopener">norbertrovira.com</a>
+      <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es">ES</button>|<button type="button" data-lang="en">EN</button></div>
+    </nav>
   </div>
 </header>
 
 <section class="hero">
   <div class="wrap">
-    <div class="eyebrow">MallaVoronoi · Herramienta para impresión 3D</div>
-    <h1>Convierte tu pieza en una malla Voronoi</h1>
-    <p>Sube tu modelo, elige cuántos agujeros y qué grosor, previsualiza el resultado y descarga una malla cerrada, lista para imprimir. Todo se procesa en tu ordenador.</p>
+    <div class="eyebrow" data-i18n="hero_eyebrow">MallaVoronoi · Herramienta para impresión 3D</div>
+    <h1 data-i18n="hero_title">Convierte tu pieza en una malla Voronoi</h1>
+    <p data-i18n="hero_text">Sube tu modelo, elige cuántos agujeros y qué grosor, previsualiza el resultado y descarga una malla cerrada, lista para imprimir. Todo se procesa en tu ordenador.</p>
   </div>
 </section>
 
@@ -206,63 +215,63 @@ a:hover { color: var(--nr-graphite); }
   <div class="wrap">
     <form id="appform" class="card" novalidate>
       <div class="step">
-        <div class="step-head"><span class="step-num">01</span><h3>Sube tu modelo</h3></div>
+        <div class="step-head"><span class="step-num">01</span><h3 data-i18n="step1">Sube tu modelo</h3></div>
         <label class="drop" id="drop">
           <input type="file" name="userfile" id="fileupfield" accept=".stl,.3mf,.obj,.ply,.off">
-          <div class="drop-main">Arrastra aquí tu archivo o haz clic para elegirlo</div>
+          <div class="drop-main" data-i18n="drop_main">Arrastra aquí tu archivo o haz clic para elegirlo</div>
           <div class="drop-file" id="dropfile">STL, 3MF, OBJ, PLY u OFF</div>
         </label>
       </div>
 
       <div class="step">
-        <div class="step-head"><span class="step-num">02</span><h3>Ajusta</h3></div>
+        <div class="step-head"><span class="step-num">02</span><h3 data-i18n="step2">Ajusta</h3></div>
         <div class="field">
-          <label for="selectHoles">Número de agujeros</label>
+          <label for="selectHoles" data-i18n="holes_label">Número de agujeros</label>
           <select name="holes" id="selectHoles">
-            <option value="less">Menos agujeros</option>
-            <option value="standard" selected>Estándar</option>
-            <option value="more">Más agujeros</option>
+            <option value="less" data-i18n="holes_less">Menos agujeros</option>
+            <option value="standard" selected data-i18n="holes_standard">Estándar</option>
+            <option value="more" data-i18n="holes_more">Más agujeros</option>
           </select>
         </div>
         <div class="field">
-          <label for="selectThick">Grosor de los tubos</label>
+          <label for="selectThick" data-i18n="thick_label">Grosor de los tubos</label>
           <select name="thick" id="selectThick">
-            <option value="thin">Fino</option>
-            <option value="standard" selected>Estándar</option>
-            <option value="thick">Grueso</option>
+            <option value="thin" data-i18n="thick_thin">Fino</option>
+            <option value="standard" selected data-i18n="thick_standard">Estándar</option>
+            <option value="thick" data-i18n="thick_thick">Grueso</option>
           </select>
-          <div class="hint">Estándar: unos 1 mm en una pieza de 5 cm.</div>
+          <div class="hint" data-i18n="thick_hint">Estándar: unos 1 mm en una pieza de 5 cm.</div>
         </div>
         <div class="field">
-          <label for="selectFinish">Acabado</label>
+          <label for="selectFinish" data-i18n="finish_label">Acabado</label>
           <select name="finish" id="selectFinish">
-            <option value="organic" selected>Orgánico</option>
-            <option value="soft">Suave</option>
-            <option value="exact">Geométrico</option>
+            <option value="organic" selected data-i18n="finish_organic">Orgánico</option>
+            <option value="soft" data-i18n="finish_soft">Suave</option>
+            <option value="exact" data-i18n="finish_exact">Geométrico</option>
           </select>
-          <div class="hint">Orgánico redondea uniones y codos; geométrico deja los tubos rectos.</div>
+          <div class="hint" data-i18n="finish_hint">Orgánico redondea uniones y codos; geométrico deja los tubos rectos.</div>
         </div>
         <div class="field">
-          <label for="selectFileSize">Tamaño del archivo</label>
+          <label for="selectFileSize" data-i18n="size_label">Tamaño del archivo</label>
           <select name="fileSize" id="selectFileSize">
-            <option value="small">Pequeño (1 millón de caras)</option>
-            <option value="normal" selected>Normal (2 millones de caras)</option>
-            <option value="large">Grande (4 millones de caras)</option>
-            <option value="full">Sin reducir</option>
+            <option value="small" data-i18n="size_small">Pequeño (1 millón de caras)</option>
+            <option value="normal" selected data-i18n="size_normal">Normal (2 millones de caras)</option>
+            <option value="large" data-i18n="size_large">Grande (4 millones de caras)</option>
+            <option value="full" data-i18n="size_full">Sin reducir</option>
           </select>
         </div>
         <div class="field">
-          <label for="selectOutFormat">Formato de salida</label>
+          <label for="selectOutFormat" data-i18n="format_label">Formato de salida</label>
           <select name="outFormat" id="selectOutFormat">
             <option value="stl" selected>STL</option>
-            <option value="3mf">3MF (comprimido, unas 4 veces más pequeño)</option>
-            <option value="ply">PLY (la mitad de tamaño)</option>
+            <option value="3mf" data-i18n="format_3mf">3MF (comprimido, unas 4 veces más pequeño)</option>
+            <option value="ply" data-i18n="format_ply">PLY (la mitad de tamaño)</option>
           </select>
         </div>
       </div>
 
       <div class="step">
-        <div class="step-head"><span class="step-num">03</span><h3>Genera y previsualiza</h3></div>
+        <div class="step-head"><span class="step-num">03</span><h3 data-i18n="step3">Genera y previsualiza</h3></div>
         <button type="submit" class="btn btn-block" id="fbut">Generar malla Voronoi</button>
         <div id="error" class="msg-error hidden"></div>
       </div>
@@ -270,28 +279,28 @@ a:hover { color: var(--nr-graphite); }
 
     <div class="viewer-panel">
       <div class="viewer-top">
-        <span class="eyebrow">Vista previa</span>
-        <span class="viewer-help hidden" id="viewerhelp">Arrastra para girar · rueda para acercar · doble clic para centrar</span>
+        <span class="eyebrow" data-i18n="preview">Vista previa</span>
+        <span class="viewer-help hidden" id="viewerhelp" data-i18n="viewer_help">Arrastra para girar · rueda para acercar · doble clic para centrar</span>
       </div>
       <div class="viewer-stage">
         <canvas id="viewer"></canvas>
         <div class="viewer-overlay" id="ov-empty">
-          <div class="big">Aquí verás el resultado</div>
-          <div>Podrás girarlo y revisarlo antes de descargarlo.</div>
+          <div class="big" data-i18n="empty_big">Aquí verás el resultado</div>
+          <div data-i18n="empty_small">Podrás girarlo y revisarlo antes de descargarlo.</div>
         </div>
         <div class="viewer-overlay hidden" id="ov-busy">
           <div class="spinner"></div>
-          <div class="big">Generando la malla…</div>
-          <div>Suele tardar entre 5 y 20 segundos.</div>
+          <div class="big" data-i18n="busy_big">Generando la malla…</div>
+          <div data-i18n="busy_small">Suele tardar entre 5 y 20 segundos.</div>
           <div class="elapsed" id="elapsed">0 s</div>
         </div>
       </div>
       <div class="result hidden" id="result">
         <div class="stats">
-          <div class="stat"><div class="stat-value mono" id="st-size">–</div><div class="stat-label">Medidas</div></div>
-          <div class="stat"><div class="stat-value" id="st-tube">–</div><div class="stat-label">Grosor del tubo</div></div>
-          <div class="stat"><div class="stat-value" id="st-faces">–</div><div class="stat-label">Caras</div></div>
-          <div class="stat"><div class="stat-value" id="st-time">–</div><div class="stat-label">Tiempo</div></div>
+          <div class="stat"><div class="stat-value mono" id="st-size">–</div><div class="stat-label" data-i18n="stat_size">Medidas</div></div>
+          <div class="stat"><div class="stat-value" id="st-tube">–</div><div class="stat-label" data-i18n="stat_tube">Grosor del tubo</div></div>
+          <div class="stat"><div class="stat-value" id="st-faces">–</div><div class="stat-label" data-i18n="stat_faces">Caras</div></div>
+          <div class="stat"><div class="stat-value" id="st-time">–</div><div class="stat-label" data-i18n="stat_time">Tiempo</div></div>
         </div>
         <a class="btn btn-block" id="download" href="#" download>Descargar</a>
       </div>
@@ -301,22 +310,22 @@ a:hover { color: var(--nr-graphite); }
 
 <section class="info">
   <div class="wrap">
-    <div class="eyebrow">Cómo funciona</div>
+    <div class="eyebrow" data-i18n="how">Cómo funciona</div>
     <div class="cards">
       <div class="card">
         <div class="step-num">01</div>
-        <h3>Tu modelo, tu formato</h3>
-        <p>Acepta STL, 3MF (de Fusion, Bambu Studio, PrusaSlicer o Cura), OBJ, PLY y OFF.</p>
+        <h3 data-i18n="card1_t">Tu modelo, tu formato</h3>
+        <p data-i18n="card1_p">Acepta STL, 3MF (de Fusion, Bambu Studio, PrusaSlicer o Cura), OBJ, PLY y OFF.</p>
       </div>
       <div class="card">
         <div class="step-num">02</div>
-        <h3>Malla lista para imprimir</h3>
-        <p>El resultado es una sola pieza cerrada, con los agujeros repartidos de forma uniforme y uniones redondeadas.</p>
+        <h3 data-i18n="card2_t">Malla lista para imprimir</h3>
+        <p data-i18n="card2_p">El resultado es una sola pieza cerrada, con los agujeros repartidos de forma uniforme y uniones redondeadas.</p>
       </div>
       <div class="card">
         <div class="step-num">03</div>
-        <h3>Sin subir nada a internet</h3>
-        <p>Todo se calcula en tu ordenador. Tus archivos no salen de él.</p>
+        <h3 data-i18n="card3_t">Sin subir nada a internet</h3>
+        <p data-i18n="card3_p">Todo se calcula en tu ordenador. Tus archivos no salen de él.</p>
       </div>
     </div>
   </div>
@@ -328,10 +337,11 @@ a:hover { color: var(--nr-graphite); }
       <span class="brand-nr">NR</span>
       <span class="brand-name">MallaVoronoi · Norbert Rovira</span>
     </a>
-    <span>Herramienta local para impresión 3D</span>
+    <span data-i18n="footer_tag">Herramienta local para impresión 3D</span>
   </div>
 </footer>
 
+<script src="/static/i18n.js"></script>
 <script src="/static/viewer.js"></script>
 <script src="/static/app.js"></script>
 </body>
