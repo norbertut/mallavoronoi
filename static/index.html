@@ -169,7 +169,16 @@ a:hover { color: var(--nr-graphite); }
 .web-only { display: none; }
 .web-version .web-only { display: block; }
 .web-version .desktop-only { display: none; }
-.web-note { margin-top: 12px; font-size: .9rem; color: var(--nr-ink-3); }
+/* Franja de la version web: invita a descargar la aplicacion */
+.web-banner { background: var(--nr-orange); color: var(--nr-graphite); }
+.web-version .web-banner.web-only { display: block; }
+.web-banner .wrap { padding-top: 22px; padding-bottom: 22px; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
+.web-banner .banner-text { flex: 1 1 420px; }
+.web-banner .banner-title { font-weight: 700; font-size: 1.45rem; line-height: 1.15; margin: 0 0 6px; }
+.web-banner p { margin: 0; font-size: 1.02rem; }
+.web-banner .banner-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn-dark { display: inline-block; background: var(--nr-graphite); color: var(--nr-white); font-weight: 700; font-size: 1rem; border-radius: var(--nr-radius-btn); padding: 12px 20px; text-decoration: none; white-space: nowrap; }
+.btn-dark:hover { background: #2A2C30; color: var(--nr-white); }
 
 .result { border-top: 1px solid var(--nr-panel-line); padding: 18px 20px 20px; background: rgba(19,20,24,.94); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
@@ -209,6 +218,20 @@ a:hover { color: var(--nr-graphite); }
     </nav>
   </div>
 </header>
+
+<section class="web-banner web-only" aria-label="Aplicación de escritorio">
+  <div class="wrap">
+    <div class="banner-text">
+      <div class="banner-title" data-i18n="banner_title">¿Vas a usarla a menudo? Descarga la aplicación</div>
+      <p data-i18n="banner_text">Esta versión web funciona en tu navegador, pero va varias veces más lenta y no admite archivos sin reducir. La aplicación es gratuita, mucho más rápida y funciona sin conexión.</p>
+    </div>
+    <div class="banner-buttons">
+      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-windows-x64.exe">Windows</a>
+      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-macos.zip">macOS</a>
+      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-linux-x64.tar.gz">Linux</a>
+    </div>
+  </div>
+</section>
 
 <section class="hero">
   <div class="wrap">
@@ -280,7 +303,6 @@ a:hover { color: var(--nr-graphite); }
       <div class="step">
         <div class="step-head"><span class="step-num">03</span><h3 data-i18n="step3">Genera y previsualiza</h3></div>
         <button type="submit" class="btn btn-block" id="fbut">Generar malla Voronoi</button>
-        <p class="web-note web-only"><span data-i18n="web_note">Versión web: funciona en tu navegador sin instalar nada, pero es más lenta. Para piezas grandes, </span><a href="https://github.com/norbertut/mallavoronoi/releases/latest" target="_blank" rel="noopener" data-i18n="web_download">descarga la aplicación</a>.</p>
         <div id="error" class="msg-error hidden"></div>
       </div>
     </form>

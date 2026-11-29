@@ -216,6 +216,7 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       `mallavoronoi` -> `mallavoronoi.pages.dev.`). Se actualiza sola en cada
       push a `main`. Enlazar desde `norbertrovira.com/MallaVoronoi` (enlace,
       no iframe).
-- [ ] Validar el 3MF exportado abriéndolo en un slicer.
+- [x] Validar el 3MF exportado: Norbert lo ha abierto bien en 3D Builder y
+      OrcaSlicer.
 - [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
       se usan las del sistema).
