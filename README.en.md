@@ -12,6 +12,11 @@ your files never leave it.
 
 A tool by [Norbert Rovira](https://norbertrovira.com).
 
+## Use it in your browser
+
+Nothing to download: <https://mallavoronoi.norbertrovira.com> (slower than the
+app; for large parts, better download it).
+
 ## Download
 
 Latest version (nothing to install):

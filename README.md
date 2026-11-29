@@ -12,6 +12,11 @@ archivos no salen de el.
 
 Una herramienta de [Norbert Rovira](https://norbertrovira.com).
 
+## Usar en el navegador
+
+Sin descargar nada: <https://mallavoronoi.norbertrovira.com> (más lenta que
+la aplicación; para piezas grandes, mejor descargarla).
+
 ## Descarga
 
 Última versión (sin instalar nada):
