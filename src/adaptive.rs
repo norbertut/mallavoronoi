@@ -23,16 +23,15 @@ use std::collections::HashMap;
 
 /// Diferencia maxima de tamano (lado) entre la celda mas pequena y la mas
 /// grande.
-pub const DEFAULT_RATIO: f64 = 2.0;
+pub const DEFAULT_RATIO: f64 = 4.0;
 
 /// Opcion «mas contraste»: celdas pequenas aun mas pequenas y grandes mas
 /// grandes (relieve de caras mas marcado, zonas lisas muy abiertas).
-pub const STRONG_RATIO: f64 = 3.0;
+pub const STRONG_RATIO: f64 = 6.0;
 
-/// El radio del tubo sale del lado de las celdas pequenas (percentil
-/// `ADAPT_REF` por area) multiplicado por este factor: asi el tubo queda
-/// parecido al de celdas uniformes sin cerrar las celdas mas pequenas.
-pub const RADIUS_SCALE: f64 = 1.3;
+/// El tubo tiene el mismo grosor en toda la pieza; la celda mas pequena no
+/// baja de este numero de diametros de tubo (si no, el agujero se tapa).
+pub const MIN_DIAMETERS: f64 = 3.0;
 
 /// Escala gruesa (casillas de media celda): detalle a partir del cual la
 /// celda ya es la mas pequena. Detecta sobre todo piezas finas.
@@ -141,6 +140,34 @@ pub fn local_sides(mesh: &Mesh, h: &[f64], count: usize) -> Vec<f64> {
         .sum();
     let s = (total / count.max(1) as f64).sqrt();
     h.iter().map(|x| x * s).collect()
+}
+
+/// Como `local_sides`, pero ningun lado baja de `min_side` (con un tubo de
+/// grosor constante, una celda demasiado pequena se tapa). La escala se
+/// reajusta para seguir repartiendo `count` celdas.
+pub fn local_sides_min(mesh: &Mesh, h: &[f64], count: usize, min_side: f64) -> Vec<f64> {
+    let areas: Vec<f64> = (0..mesh.faces.len()).map(|f| mesh.face_area(f)).collect();
+    let cells = |s: f64| -> f64 {
+        areas
+            .iter()
+            .zip(h)
+            .map(|(a, x)| a / (x * s).max(min_side).powi(2))
+            .sum()
+    };
+    // Celdas en funcion de la escala: decreciente. Biseccion en log.
+    let (mut lo, mut hi) = (1e-9f64, 1.0f64);
+    while cells(hi) > count as f64 {
+        hi *= 2.0;
+    }
+    for _ in 0..60 {
+        let mid = (lo * hi).sqrt();
+        if cells(mid) > count as f64 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    h.iter().map(|x| (x * hi).max(min_side)).collect()
 }
 
 /// Semillas con densidad segun el lado local: candidatas por area / lado^2

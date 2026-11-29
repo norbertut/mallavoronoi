@@ -146,21 +146,35 @@ las lisas, con el **mismo grosor de tubo** en toda la pieza.
    casillas de un cuarto de celda, ángulo medio de dispersión de las normales
    (en vez de 1 − cos, que apenas responde a curvaturas moderadas), una
    pasada de suavizado y saturación en 0,28. Manda el mayor de los dos.
-2. **Tamaño relativo** `h` entre 1/ratio y 1. Ratio 2 por defecto; la
-   opción «más contraste» (`cellSize=adaptive_strong`) usa 3: el relieve
-   de una cara se lee mejor, pero las zonas lisas quedan muy abiertas.
-3. **Semillas** con densidad 1/h² (radio de rechazo variable) y Lloyd
+2. **Tamaño relativo** `h` entre 1/ratio y 1. Ratio 4 por defecto; la
+   opción «más contraste» (`cellSize=adaptive_strong`) usa 6.
+3. **Celda mínima**: ningún lado baja de 3 diámetros de tubo
+   (`MIN_DIAMETERS`); si no, el agujero se tapa y la zona sale maciza. La
+   escala se reajusta (bisección) para seguir repartiendo las mismas celdas.
+4. **Semillas** con densidad 1/h² (radio de rechazo variable) y Lloyd
    ponderado por 1/h⁴ (la densidad que en una teselación centroidal da lado h).
-4. **Malla**: se subdivide para `celdas × ratio²` (resolución de las celdas
+5. **Malla**: se subdivide para `celdas × ratio²` (resolución de las celdas
    pequeñas); los puntos de cada curva van cada `lado_mínimo / 6`.
-5. **Grosor**: radio = `radius_frac × min(1,3 × P10 del lado, lado uniforme)`.
-   El percentil 10 (por área) evita que el tubo cierre las celdas pequeñas;
-   el ×1,3 lo acerca al grosor uniforme; el tope evita que piezas con poco
-   detalle (pato, ogro) salgan más gruesas que en modo uniforme.
+6. **Grosor**: el de las celdas uniformes (`radius_frac × lado uniforme`),
+   igual en toda la pieza. Antes el tubo se adelgazaba para no cerrar las
+   celdas pequeñas; con el grosor en mm fijo, manda la celda mínima.
 
-Probado con el sapo, el bulldog, el ogro, el pato y Stitch (renders en las
-notas privadas). Pendiente: en bases planas muy finas (ogro) las celdas
-quedan algo apretadas.
+Probado con varias figuras (renders en las notas privadas). Con un perro
+de 45 cm y tubo de 1 mm salen ~14 500 celdas, sin zonas macizas.
+
+## Grosor del tubo en mm
+
+Para impresión 3D el grosor es lo que importa, así que el formulario lo pide
+en mm (0,8 / 1 / 1,5) y el número de celdas sale del área de la pieza:
+lado de celda estándar = `diámetro / (2 × radius_frac)` ≈ 4,7 diámetros (la
+proporción calibrada con el cilindro de 5 cm, que sigue dando ~640 celdas y
+~1,05 mm). «Menos / más agujeros» multiplica ese lado con las mismas
+proporciones de antes (372 : 641 : 894 celdas). En la CLI: `--tube D`.
+
+Topes (`pipeline::MAX_CELLS` = 15 000 en la aplicación, `WEB_MAX_CELLS` =
+1200 en la web): la memoria crece ~1 GB por cada 1000 celdas (6,6 GB con
+6450). Si se llega al tope, el tubo sale más grueso y la página lo avisa.
+El tope de la aplicación también protege de modelos en metros o pulgadas.
 
 ## Varias piezas
 

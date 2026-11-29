@@ -50,7 +50,7 @@ las dos**: la pestaña del navegador y la ventana de terminal.
 |---|---|
 | Número de agujeros | menos / estándar / más |
 | Tamaño de las celdas | uniforme / según el detalle (más pequeñas en zonas finas y curvas, mismo grosor de tubo) / según el detalle con más contraste |
-| Grosor de los tubos | fino / estándar (~1 mm en una pieza de 5 cm) / grueso |
+| Grosor de los tubos | 0,8 / 1 / 1,5 mm, igual sea cual sea el tamaño de la pieza (el número de celdas sale del área) |
 | Acabado | orgánico (uniones redondeadas) / suave / geométrico |
 | Tamaño del archivo | pequeño (1M caras) / normal (2M) / grande (4M) / sin reducir |
 | Formato de salida | STL (por defecto) / 3MF (unas 4 veces más pequeño) / PLY |

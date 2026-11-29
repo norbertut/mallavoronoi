@@ -13,12 +13,16 @@ Uso:
                                        Aplicacion web local (por defecto puerto 5000)
   mallavoronoi tubes <entrada> <salida.stl|ply> [opciones]
                                        Proceso completo por linea de comandos
+      --tube D         diametro del tubo en mm; el numero de celdas sale del
+                       area de la pieza (manda sobre --seeds y --radius-frac)
+      --max-cells N    tope de celdas con --tube (por defecto 15000)
       --seeds N        celdas Voronoi (por defecto 641 = estandar)
       --radius-frac F  radio del tubo / lado de celda (por defecto 0.107)
       --lloyd L        relajacion de las semillas (por defecto 5)
       --adaptive       celdas segun el detalle (pequenas en zonas finas y
                        curvas, grandes en las lisas; mismo grosor de tubo)
-      --adapt-ratio R  diferencia maxima de tamano de celda (por defecto 2)
+      --adapt-ratio R  diferencia maxima de tamano de celda (por defecto 4)
+      --adapt-min K    celda minima en diametros de tubo (por defecto 3)
       --rng S          semilla aleatoria (mismo valor = mismo resultado)
       --faces N        reducir hasta N caras (por defecto 2000000)
       --reduce P       o quitar un % fijo de caras (0 = sin reducir)
@@ -238,7 +242,12 @@ fn tubes_cmd(args: &[String]) -> std::io::Result<()> {
         } else {
             None
         },
-        adapt_ref: opt(args, "--adapt-ref", d.adapt_ref)?,
+        adapt_min: opt(args, "--adapt-min", d.adapt_min)?,
+        // --tube D: diametro del tubo en mm; el numero de celdas sale del
+        // area (--seeds y --radius-frac dejan de mandar).
+        tube_mm: opt_some(args, "--tube")?,
+        hole_scale: d.hole_scale,
+        max_cells: opt(args, "--max-cells", d.max_cells)?,
     };
     let out = pipeline::run(io::load(input)?, &opts).map_err(std::io::Error::other)?;
     let ext = output.extension().and_then(|e| e.to_str()).unwrap_or("");

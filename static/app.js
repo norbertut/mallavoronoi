@@ -63,6 +63,7 @@
     if (pieces > 1) note.push(t("pieces_n", { n: pieces - untouched }));
     if (untouched === 1) note.push(t("untouched_1"));
     if (untouched > 1) note.push(t("untouched_n", { u: untouched }));
+    if (d.capped) note.push(t(IS_WEB ? "capped_web" : "capped_app", { cells: I18N.num(d.cells, 0) }));
     $("st-note").textContent = note.join(" ");
     show($("st-note"), note.length > 0);
   }

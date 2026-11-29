@@ -378,7 +378,7 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
     let download = format!("{}_voronoi.{out_ext}", safe_stem(&filename));
     let nbytes = bytes.len();
     let id = store_result(download.clone(), bytes, preview);
-    let json = pipeline::summary_json(&out, &id, &download, nbytes, opts.cells);
+    let json = pipeline::summary_json(&out, &id, &download, nbytes);
     Response::from_data(json.into_bytes())
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
 }
@@ -470,8 +470,8 @@ Content-Type: application/octet-stream\r\n\r\n\x00\x01\r\n\r\n\r\n--XyZ--\r\n";
             _ => None,
         };
         let o = pipeline::options_from_form(f);
-        assert_eq!(o.cells, crate::presets::CELLS_MORE);
-        assert_eq!(o.radius_frac, crate::presets::RADIUS_FRAC_THICK);
+        assert_eq!(o.tube_mm, Some(crate::presets::TUBE_MM_THICK));
+        assert_eq!(o.hole_scale, crate::presets::hole_scale_for("more"));
         assert_eq!(o.refine.organic_iters, 0);
         assert_eq!(o.refine.reduction, crate::tubes::Reduction::None);
     }

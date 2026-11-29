@@ -62,7 +62,8 @@ fn run(file: &[u8], opts: &str) -> Result<[Vec<u8>; 3], String> {
         _ => "stl",
     };
     let name = field(opts, "name").unwrap_or("modelo");
-    let o = pipeline::options_from_form(|k| field(opts, k).map(str::to_string));
+    let mut o = pipeline::options_from_form(|k| field(opts, k).map(str::to_string));
+    o.max_cells = pipeline::WEB_MAX_CELLS;
 
     let mesh = io::load_bytes(file, &ext).map_err(|e| {
         format!(
@@ -81,7 +82,7 @@ fn run(file: &[u8], opts: &str) -> Result<[Vec<u8>; 3], String> {
     let bytes = pipeline::encode(&out, out_ext, name).map_err(|e| e.to_string())?;
     let preview = pipeline::preview_bytes(&out.mesh);
     let filename = format!("{name}_voronoi.{out_ext}");
-    let json = pipeline::summary_json(&out, "local", &filename, bytes.len(), o.cells);
+    let json = pipeline::summary_json(&out, "local", &filename, bytes.len());
     Ok([bytes, preview, json.into_bytes()])
 }
 

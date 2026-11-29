@@ -50,7 +50,7 @@ close both**: the browser tab and the terminal window.
 |---|---|
 | Number of holes | fewer / standard / more |
 | Cell size | uniform / follow the detail (smaller on thin and curved areas, same tube thickness) / follow the detail with more contrast |
-| Tube thickness | thin / standard (~1 mm on a 5 cm part) / thick |
+| Tube thickness | 0.8 / 1 / 1.5 mm, the same whatever the size of the part (the number of cells follows from its area) |
 | Finish | organic (rounded joints) / soft / geometric |
 | File size | small (1M faces) / normal (2M) / large (4M) / full resolution |
 | Output format | STL (default) / 3MF (about 4 times smaller) / PLY |

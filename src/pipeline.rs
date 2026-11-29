@@ -22,8 +22,13 @@ pub const MAX_SUBDIVIDED_FACES: usize = 2_000_000;
 /// Por debajo de estas celdas una pieza no se procesa (no caben agujeros).
 pub const MIN_CELLS_PER_PIECE: usize = 12;
 
-/// Percentil del lado de celda que fija el grosor con celdas adaptativas.
-pub const ADAPT_REF: f64 = 0.1;
+/// Tope de celdas en la aplicacion: ~1 GB de memoria por cada 1000 celdas
+/// (6,6 GB con 6450). Tambien evita millones de celdas con modelos en
+/// metros o pulgadas.
+pub const MAX_CELLS: usize = 15_000;
+
+/// Tope de celdas en la version web (memoria de wasm32, ~2 GB).
+pub const WEB_MAX_CELLS: usize = 1_200;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -44,9 +49,16 @@ pub struct Options {
     /// Celdas segun el detalle: diferencia maxima de lado entre la celda mas
     /// pequena y la mas grande (None = celdas uniformes).
     pub adaptive: Option<f64>,
-    /// Con celdas adaptativas, el radio del tubo se calcula con este
-    /// percentil (por area) del lado de celda.
-    pub adapt_ref: f64,
+    /// Con celdas adaptativas, la celda mas pequena no baja de este numero
+    /// de diametros de tubo (el tubo es igual en toda la pieza).
+    pub adapt_min: f64,
+    /// Diametro del tubo en mm. Si esta, manda: el numero de celdas sale del
+    /// area de la pieza (y `cells` no se usa).
+    pub tube_mm: Option<f64>,
+    /// Con `tube_mm`: multiplicador del lado de celda (menos / mas agujeros).
+    pub hole_scale: f64,
+    /// Tope de celdas; si se alcanza, el tubo sale mas grueso de lo pedido.
+    pub max_cells: usize,
 }
 
 impl Default for Options {
@@ -61,7 +73,10 @@ impl Default for Options {
             blend_mode: None,
             refine: RefineOpts::default(),
             adaptive: None,
-            adapt_ref: ADAPT_REF,
+            adapt_min: adaptive::MIN_DIAMETERS,
+            tube_mm: None,
+            hole_scale: 1.0,
+            max_cells: MAX_CELLS,
         }
     }
 }
@@ -85,6 +100,10 @@ pub struct Output {
     pub loose_removed: usize,
     pub t_voronoi: f64,
     pub t_total: f64,
+    /// Celdas usadas en total.
+    pub cells: usize,
+    /// Se alcanzo `max_cells`: el tubo es mas grueso que `tube_mm`.
+    pub cells_capped: bool,
 }
 
 impl Output {
@@ -163,7 +182,8 @@ fn run_piece(
 }
 
 /// Curvas con celdas segun el detalle (ver `adaptive`). Devuelve tambien
-/// el lado de referencia para el grosor del tubo, el mismo en toda la pieza.
+/// el lado de referencia para el grosor del tubo (el de las celdas
+/// uniformes), el mismo en toda la pieza.
 fn adaptive_curves(
     input: Mesh,
     cells: usize,
@@ -176,16 +196,15 @@ fn adaptive_curves(
     let fine = (cells as f64 * ratio * ratio) as usize;
     let m = mesh::ensure_resolution(input, fine, MAX_SUBDIVIDED_FACES);
     let h = adaptive::size_field(&m, cell_side, ratio);
-    let sides = adaptive::local_sides(&m, &h, cells);
+    let diameter = 2.0 * opts.radius_frac * cell_side;
+    let sides = adaptive::local_sides_min(&m, &h, cells, opts.adapt_min * diameter);
     let mut seeds = adaptive::sample_seeds(&m, &sides, cells, &mut Rng::new(rng));
     adaptive::lloyd_weighted(&m, &sides, &mut seeds, opts.lloyd);
     let min_side = adaptive::side_percentile(&m, &sides, 0.02);
-    // Nunca mas grueso que con celdas uniformes.
-    let ref_side = (adaptive::side_percentile(&m, &sides, opts.adapt_ref) * adaptive::RADIUS_SCALE)
-        .min(cell_side);
+    // Tubo del grosor de las celdas uniformes, igual en toda la pieza.
     (
         voronoi::curves_from_seeds(&m, seeds, cell_side, min_side / 6.0),
-        ref_side,
+        cell_side,
     )
 }
 
@@ -198,13 +217,24 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
         return Err("La malla esta vacia.".into());
     }
 
+    // Con grosor en mm, las celdas salen del area: celda estandar de
+    // `diametro / (2 * radius_frac)` de lado.
+    let wanted = match opts.tube_mm {
+        Some(d) => {
+            let side = d / (2.0 * opts.radius_frac) * opts.hole_scale;
+            ((total_area / (side * side)).round() as usize).max(MIN_CELLS_PER_PIECE)
+        }
+        None => opts.cells,
+    };
+    let total_cells = wanted.min(opts.max_cells);
+
     let mut out = Mesh::default();
     let mut parts = Vec::with_capacity(pieces.len());
     let (mut curves, mut loose_removed, mut t_voronoi) = (0, 0, 0.0);
     let mut main: Option<(f64, TubeParams)> = None;
     for (i, (piece, area)) in pieces.into_iter().zip(&areas).enumerate() {
         let share = area / total_area;
-        let cells = (opts.cells as f64 * share).round() as usize;
+        let cells = (total_cells as f64 * share).round() as usize;
         let v0 = out.vertices.len();
         let f0 = out.faces.len();
         let processed = cells >= MIN_CELLS_PER_PIECE;
@@ -246,6 +276,8 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
         loose_removed,
         t_voronoi,
         t_total: t.secs(),
+        cells: total_cells,
+        cells_capped: total_cells < wanted,
     })
 }
 
@@ -266,17 +298,18 @@ pub fn encode(out: &Output, ext: &str, name: &str) -> std::io::Result<Vec<u8>> {
 
 /// Traduce el formulario a opciones del pipeline.
 pub fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
-    let mut o = Options::default();
-    if let Some(h) = field("holes") {
-        o.cells = presets::cells_for(h.trim());
-    }
-    if let Some(t) = field("thick") {
-        o.radius_frac = presets::radius_frac_for(t.trim());
-    }
-    o.adaptive = match field("cellSize").as_deref() {
-        Some("adaptive") => Some(adaptive::DEFAULT_RATIO),
-        Some("adaptive_strong") => Some(adaptive::STRONG_RATIO),
-        _ => None,
+    let text = |k: &str| field(k).unwrap_or_default().trim().to_string();
+    let mut o = Options {
+        // El grosor del tubo (mm) manda; los agujeros fijan el tamano de
+        // celda respecto al tubo.
+        tube_mm: Some(presets::tube_mm_for(&text("thick"))),
+        hole_scale: presets::hole_scale_for(&text("holes")),
+        adaptive: match text("cellSize").as_str() {
+            "adaptive" => Some(adaptive::DEFAULT_RATIO),
+            "adaptive_strong" => Some(adaptive::STRONG_RATIO),
+            _ => None,
+        },
+        ..Options::default()
     };
     o.refine.organic_iters = match field("finish").as_deref() {
         Some("soft") => 20,
@@ -322,12 +355,12 @@ pub fn preview_bytes(mesh: &crate::mesh::Mesh) -> Vec<u8> {
 }
 
 /// Resumen del resultado en JSON (lo usan el servidor y la version web).
-pub fn summary_json(out: &Output, id: &str, filename: &str, nbytes: usize, cells: usize) -> String {
+pub fn summary_json(out: &Output, id: &str, filename: &str, nbytes: usize) -> String {
     let (lo, hi) = out.mesh.bounds();
     format!(
         "{{\"id\": \"{id}\", \"filename\": \"{filename}\", \"faces\": {faces}, \
          \"bytes\": {nbytes}, \"seconds\": {secs:.1}, \"cells\": {cells}, \
-         \"pieces\": {pieces}, \"untouched\": {untouched}, \
+         \"pieces\": {pieces}, \"untouched\": {untouched}, \"capped\": {capped}, \
          \"tube_mm\": {tube_mm:.3}, \"size_mm\": [{:.1}, {:.1}, {:.1}]}}",
         hi[0] - lo[0],
         hi[1] - lo[1],
@@ -336,6 +369,8 @@ pub fn summary_json(out: &Output, id: &str, filename: &str, nbytes: usize, cells
         secs = out.t_total,
         pieces = out.parts.len(),
         untouched = out.untouched(),
+        cells = out.cells,
+        capped = out.cells_capped,
         tube_mm = out.tube_diameter(),
     )
 }
@@ -398,6 +433,7 @@ mod tests {
         let strong =
             options_from_form(|k| (k == "cellSize").then(|| "adaptive_strong".to_string()));
         assert_eq!(strong.adaptive, Some(adaptive::STRONG_RATIO));
+        opts.tube_mm = None;
         opts.cells = 120;
         opts.refine.reduction = Reduction::None;
         let out = run(input, &opts).unwrap();
