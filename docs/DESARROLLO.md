@@ -272,5 +272,15 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       OrcaSlicer.
 - [x] **Celdas según el detalle** (ver sección propia). Ajuste fino
       pendiente con más modelos.
+- [ ] **Tope a la celda grande en «según el detalle»** (siguiente tarea).
+      En piezas pequeñas (perro de 11 cm, tubo de 1 mm, ~900 celdas) la
+      celda mínima de 3 diámetros apenas deja encoger las pequeñas, y como el
+      número de celdas es fijo, todo el contraste agranda las grandes: con
+      «más contraste» (×6) salen agujeros de 2–3 cm en los costados.
+      Propuesta: tamaños absolutos ligados al tubo. Celda pequeña = 3
+      diámetros; grande con tope (~2× la estándar en «según el detalle» y
+      ~3× en «más contraste»); el número de celdas sale del área y del mapa
+      de detalle en vez de ser fijo. Probar con el perro tumbado a 11 y 45 cm
+      (modelo y renders en las notas privadas).
 - [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
       se usan las del sistema).
