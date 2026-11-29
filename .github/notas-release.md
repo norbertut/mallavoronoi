@@ -1,6 +1,15 @@
 Convierte piezas 3D en mallas Voronoi listas para imprimir. Todo se procesa en tu ordenador.
 *Turns 3D parts into print-ready Voronoi meshes. Everything runs on your computer.*
 
+## Novedades en v0.1.3 / What's new
+
+- **Grosor del tubo en mm** (0,8 / 1 / 1,5): el mismo sea cual sea el tamaño de la pieza; el número de celdas sale de su área. Las piezas grandes tienen muchas más celdas.
+- **Celdas según el detalle**: más pequeñas en zonas finas y en el relieve (ojos, dientes), más grandes en las lisas, con el mismo grosor de tubo. Opción de más contraste.
+- **Menos memoria** en la reducción de caras: la web ya no falla con archivos que antes la desbordaban.
+- *Tube thickness in mm (0.8 / 1 / 1.5), the same whatever the part size; the number of cells follows from its area.*
+- *Cells that follow the detail: smaller on thin areas and relief, larger on smooth ones, same tube thickness. More-contrast option.*
+- *Lower memory use when reducing faces.*
+
 ## Descarga / Download
 
 | Sistema / System | Fichero / File |
