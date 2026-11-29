@@ -58,6 +58,16 @@ Diferencias con la aplicación:
   de escritorio, no en muchos móviles. Por eso la web oculta "Sin reducir".
 - La página avisa de que es más lenta y enlaza a la descarga de la aplicación.
 
+### Publicación en Cloudflare Pages
+
+- Proyecto `mallavoronoi` (`https://mallavoronoi.pages.dev`), dominio
+  `mallavoronoi.norbertrovira.com`. Lo publica el trabajo `publicar-web` de
+  GitHub Actions en cada push a `main`.
+- Secretos del repositorio: `CLOUDFLARE_API_TOKEN` (clave de Cloudflare con
+  solo "Cloudflare Pages: Edit", sin caducidad ni filtro de IP) y
+  `CLOUDFLARE_ACCOUNT_ID`. Si la clave se revoca o se pierde: crear otra igual
+  en dash.cloudflare.com > My Profile > API Tokens y sustituir el secreto.
+
 ## Idiomas
 
 - Web en español e inglés: cada texto lleva `data-i18n="clave"` y sus dos
