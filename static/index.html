@@ -201,7 +201,7 @@ a:hover { color: var(--nr-graphite); }
 /* Ejemplos */
 .examples .wrap { padding-top: 56px; padding-bottom: 64px; }
 .examples .eyebrow { color: var(--nr-orange-link); margin-bottom: 18px; }
-.examples-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.examples-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
 .example { margin: 0; background: var(--nr-graphite); border-radius: var(--nr-radius-card); overflow: hidden; }
 .example img { display: block; width: 100%; height: auto; }
 .example figcaption { padding: 14px 18px 16px; color: var(--nr-light); }
@@ -365,9 +365,9 @@ a:hover { color: var(--nr-graphite); }
   </div>
 </section>
 
-<!-- Ejemplos: oculta (atributo hidden) hasta tener autor, enlace y licencia
-     de cada modelo. Rellenar los .ex-credit y quitar "hidden". -->
-<section class="examples" hidden>
+<!-- Ejemplos. Cada modelo con autor, enlace y licencia (CC BY exige citar e
+     indicar que es una version modificada). -->
+<section class="examples">
   <div class="wrap">
     <div class="eyebrow" data-i18n="examples_title">Ejemplos</div>
     <div class="examples-grid">
@@ -376,15 +376,17 @@ a:hover { color: var(--nr-graphite); }
         <figcaption>
           <div class="ex-name" data-i18n="ex_duck">Pato de goma</div>
           <div class="ex-meta" data-i18n="ex_meta">Antes y después · opciones estándar</div>
-          <div class="ex-credit">Modelo: AUTOR · LICENCIA</div>
+          <div class="ex-credit"><a href="https://www.thingiverse.com/thing:4820726" target="_blank" rel="noopener">«Rubber Duck»</a> de Chr5500 · <a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a> · <span data-i18n="ex_modified">modificado con MallaVoronoi</span></div>
         </figcaption>
       </figure>
-      <figure class="example">
+      <!-- Bulldog: licencia CC BY-NC 4.0 (no comercial). Oculto hasta que
+           Norbert decida si se publica. -->
+      <figure class="example" hidden>
         <img src="/static/img/ejemplo_bulldog.jpg" width="1600" height="800" loading="lazy" alt="Bulldog sentado, antes y después del efecto Voronoi">
         <figcaption>
           <div class="ex-name" data-i18n="ex_bulldog">Bulldog sentado</div>
           <div class="ex-meta" data-i18n="ex_meta">Antes y después · opciones estándar</div>
-          <div class="ex-credit">Modelo: AUTOR · LICENCIA</div>
+          <div class="ex-credit"><a href="https://www.thingiverse.com/thing:4841691" target="_blank" rel="noopener">«Sitting English Bulldog»</a> de adamlusk (remezcla de cinderjanus) · <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.es" target="_blank" rel="noopener">CC BY-NC 4.0</a> · <span data-i18n="ex_modified">modificado con MallaVoronoi</span></div>
         </figcaption>
       </figure>
     </div>
