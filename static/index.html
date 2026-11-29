@@ -179,6 +179,15 @@ a:hover { color: var(--nr-graphite); }
 .web-banner .banner-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn-dark { display: inline-block; background: var(--nr-graphite); color: var(--nr-white); font-weight: 700; font-size: 1rem; border-radius: var(--nr-radius-btn); padding: 12px 20px; text-decoration: none; white-space: nowrap; }
 .btn-dark:hover { background: #2A2C30; color: var(--nr-white); }
+/* Pasos tras pulsar una descarga (version web) */
+.install-help { flex: 1 1 100%; background: var(--nr-graphite); color: var(--nr-light); border-radius: var(--nr-radius-card); padding: 18px 22px; position: relative; }
+.install-help h4 { margin: 0 0 8px; color: var(--nr-white); font-size: 1.15rem; padding-right: 28px; }
+.install-help ol { margin: 0; padding-left: 22px; }
+.install-help li { margin: 4px 0; }
+.install-help code { font-family: var(--nr-font-mono); font-size: .9rem; color: var(--nr-orange); }
+.install-help .close { position: absolute; top: 10px; right: 12px; background: none; border: none; color: var(--nr-grey); font-size: 1.4rem; cursor: pointer; line-height: 1; }
+.install-help .close:hover { color: var(--nr-orange); }
+.quit-note { font-family: var(--nr-font-mono); font-size: .8rem; color: var(--nr-light); }
 
 .result { border-top: 1px solid var(--nr-panel-line); padding: 18px 20px 20px; background: rgba(19,20,24,.94); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
@@ -226,9 +235,14 @@ a:hover { color: var(--nr-graphite); }
       <p data-i18n="banner_text">Esta versión web funciona en tu navegador, pero va varias veces más lenta y no admite archivos sin reducir. La aplicación es gratuita, mucho más rápida y funciona sin conexión.</p>
     </div>
     <div class="banner-buttons">
-      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-windows-x64.exe">Windows</a>
-      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-macos.zip">macOS</a>
-      <a class="btn-dark" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-linux-x64.tar.gz">Linux</a>
+      <a class="btn-dark" data-os="win" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-windows-x64.exe">Windows</a>
+      <a class="btn-dark" data-os="mac" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-macos.zip">macOS</a>
+      <a class="btn-dark" data-os="linux" href="https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-linux-x64.tar.gz">Linux</a>
+    </div>
+    <div class="install-help hidden" id="installhelp" role="region" aria-live="polite">
+      <button type="button" class="close" id="installclose" aria-label="Cerrar">×</button>
+      <h4 id="installtitle"></h4>
+      <ol id="installsteps"></ol>
     </div>
   </div>
 </section>
@@ -369,6 +383,7 @@ a:hover { color: var(--nr-graphite); }
       <span class="brand-nr">NR</span>
       <span class="brand-name">MallaVoronoi · Norbert Rovira</span>
     </a>
+    <span class="quit-note desktop-only" data-i18n="quit_note">Para salir, cierra esta pestaña y la ventana del programa (la ventana negra).</span>
     <span data-i18n="footer_tag">Herramienta local para impresión 3D</span>
   </div>
 </footer>

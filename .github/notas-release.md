@@ -17,7 +17,16 @@ Convierte piezas 3D en mallas Voronoi listas para imprimir. Todo se procesa en t
   (la primera vez; macOS avisa porque no está firmado por Apple).
 - **Linux**: `tar xzf mallavoronoi-linux-x64.tar.gz && ./mallavoronoi`
 
-Se abre el navegador con la aplicación. Para salir, cierra la ventana de la consola.
+### Qué pasa al abrirlo
+
+Se abren **dos cosas**:
+
+1. Una **ventana de terminal** (la ventana negra del programa). Es el motor:
+   **no la cierres mientras uses la aplicación**.
+2. Una **pestaña en tu navegador** con la aplicación (`http://localhost:5000`).
+   Todo se procesa en tu ordenador; no hace falta conexión.
+
+**Para salir, cierra las dos**: la pestaña del navegador y la ventana de terminal.
 
 ## How to open it
 
@@ -27,7 +36,16 @@ Se abre el navegador con la aplicación. Para salir, cierra la ventana de la con
   (first time only; macOS warns because it is not signed by Apple).
 - **Linux**: `tar xzf mallavoronoi-linux-x64.tar.gz && ./mallavoronoi`
 
-Your browser opens with the app. To quit, close the console window.
+### What happens when you open it
+
+**Two things** open:
+
+1. A **terminal window** (the program's black window). It is the engine:
+   **keep it open while you use the app**.
+2. A **tab in your browser** with the app (`http://localhost:5000`).
+   Everything runs on your computer; no connection needed.
+
+**To quit, close both**: the browser tab and the terminal window.
 
 ---
 

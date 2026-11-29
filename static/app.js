@@ -88,8 +88,31 @@
     setFile(f);
   });
 
+  // Version web: al pulsar una descarga, mostrar como abrir el programa.
+  const instHelp = $("installhelp");
+  let helpOs = null;
+  function renderInstallHelp() {
+    if (!instHelp || !helpOs) return;
+    $("installtitle").textContent = t("inst_title_" + helpOs);
+    const steps = [t("inst_" + helpOs + "_1"), t("inst_" + helpOs + "_2"), t("inst_common_3"), t("inst_common_4")];
+    const ol = $("installsteps");
+    ol.textContent = "";
+    for (const s of steps) {
+      const li = document.createElement("li");
+      li.textContent = s;
+      ol.appendChild(li);
+    }
+    show(instHelp, true);
+  }
+  document.querySelectorAll("[data-os]").forEach(a => a.addEventListener("click", () => {
+    helpOs = a.dataset.os;
+    renderInstallHelp();
+  }));
+  if ($("installclose")) $("installclose").addEventListener("click", () => { helpOs = null; show(instHelp, false); });
+
   // Al cambiar de idioma: textos dinamicos y formato de numeros.
   document.addEventListener("langchange", () => {
+    renderInstallHelp();
     renderFile();
     renderResult();
     renderError();

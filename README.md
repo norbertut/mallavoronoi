@@ -33,16 +33,18 @@ Todas las versiones: [Releases](https://github.com/norbertut/mallavoronoi/releas
 
 ### Aplicación (lo normal)
 
-Abre el ejecutable (`mallavoronoi.exe` en Windows). Se abre el navegador en
+Abre el ejecutable (`mallavoronoi.exe` en Windows). Se abren **dos cosas**:
+una **ventana de terminal** (el motor: no la cierres mientras la uses) y una
+**pestaña en tu navegador** con la aplicación, en
 `http://localhost:5000`:
 
 1. Sube tu modelo (STL, 3MF, OBJ, PLY u OFF).
 2. Elige las opciones.
-3. Revisa el resultado en el visor 3D y descargalo.
+3. Revisa el resultado en el visor 3D y descárgalo.
 
 La interfaz está en español o inglés (ES | EN en la cabecera; por defecto
-sigue el idioma del navegador, o se fuerza con `?lang=en`). Para salir, cierra
-la ventana de la consola.
+sigue el idioma del navegador, o se fuerza con `?lang=en`). **Para salir, cierra
+las dos**: la pestaña del navegador y la ventana de terminal.
 
 | Opción | Valores |
 |---|---|

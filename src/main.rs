@@ -62,12 +62,28 @@ fn main() -> ExitCode {
 fn serve_cmd(args: &[String]) -> std::io::Result<()> {
     let port: u16 = opt(args, "--port", 5000)?;
     let (url, srv) = server::bind(port).map_err(std::io::Error::other)?;
-    println!("==================================================");
+    println!("============================================================");
     println!("  MallaVoronoi {}", mallavoronoi::VERSION);
-    println!("  Abre {url} en tu navegador");
-    println!("  (cierra esta ventana o pulsa Ctrl+C para salir)");
-    println!("==================================================");
-    if !args.iter().any(|a| a == "--no-browser") {
+    println!();
+    let open = !args.iter().any(|a| a == "--no-browser");
+    if open {
+        println!("  La aplicación se ha abierto en tu navegador: {url}");
+        println!("  (si no se abre, copia esa dirección en el navegador)");
+    } else {
+        println!("  Abre esta dirección en tu navegador: {url}");
+    }
+    println!("  No cierres esta ventana mientras la uses.");
+    println!("  Para salir: cierra la pestaña del navegador y esta ventana.");
+    println!();
+    if open {
+        println!("  The app has opened in your browser: {url}");
+    } else {
+        println!("  Open this address in your browser: {url}");
+    }
+    println!("  Keep this window open while you use it.");
+    println!("  To quit: close the browser tab and this window.");
+    println!("============================================================");
+    if open {
         server::open_browser(&url);
     }
     server::serve(srv);

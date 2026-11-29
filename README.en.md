@@ -33,7 +33,9 @@ All versions: [Releases](https://github.com/norbertut/mallavoronoi/releases).
 
 ### App (the usual way)
 
-Open the executable (`mallavoronoi.exe` on Windows). Your browser opens at
+Open the executable (`mallavoronoi.exe` on Windows). **Two things** open: a
+**terminal window** (the engine: keep it open while you use the app) and a
+**tab in your browser** with the app, at
 `http://localhost:5000`:
 
 1. Upload your model (STL, 3MF, OBJ, PLY or OFF).
@@ -41,8 +43,8 @@ Open the executable (`mallavoronoi.exe` on Windows). Your browser opens at
 3. Check the result in the 3D viewer and download it.
 
 The interface is in English or Spanish (ES | EN in the header; it follows
-your browser language by default, or force it with `?lang=en`). To quit,
-close the console window.
+your browser language by default, or force it with `?lang=en`). **To quit,
+close both**: the browser tab and the terminal window.
 
 | Option | Values |
 |---|---|
