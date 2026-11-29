@@ -84,6 +84,15 @@ Dependencias: `rayon` (paralelismo), `tiny_http` (servidor), `miniz_oxide`
 - **3MF sin soldar vertices.** Ya viene indexado; soldar pegaria objetos que se
   tocan y quitar caras de area cero abriria agujeros.
 
+## Varias piezas
+
+Cada pieza conexa se procesa por separado y en su sitio (`pipeline::run`):
+celdas y objetivo de caras repartidos por area; piezas con menos de 12 celdas
+se dejan sin tocar; en 3MF sale un objeto por pieza. Al leer 3MF se ignoran
+modificadores y volumenes negativos (Bambu/Orca: `model_settings.config`;
+PrusaSlicer: `Slic3r_PE_model.config`). La subdivision parte ademas las aristas
+largas (mallas de CAD con triangulos muy desiguales).
+
 ## Metricas y calibracion
 
 `mallavoronoi stats <malla> --rings`:
@@ -94,7 +103,7 @@ Dependencias: `rayon` (paralelismo), `tiny_http` (servidor), `miniz_oxide`
   agujeros por anillo, hueco medio y CV del hueco (menor = mas uniforme).
 
 Cilindro de prueba con las opciones estandar (`tests/calibracion.rs`):
-grosor 1,05 mm, 37 agujeros por anillo, hueco medio 2,8 mm, CV 0,36,
+grosor 1,04 mm, ~34 agujeros por anillo, hueco medio ~3,05 mm, CV ~0,34,
 ~7 s, 2M caras, cerrado y de una pieza.
 
 ## Tests

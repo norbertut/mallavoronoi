@@ -2,8 +2,8 @@
 //!   cargo test --release -- --ignored
 //!
 //! Con el cilindro de prueba y las opciones "estandar" se espera:
-//! grosor ~1,05 mm (4V/A), ~37 agujeros por anillo de corte, hueco medio
-//! ~2,8 mm y CV del hueco ~0,36. Si cambias el pipeline y esto falla, revisa
+//! grosor ~1,04 mm (4V/A), ~34 agujeros por anillo de corte, hueco medio
+//! ~3,05 mm y CV del hueco ~0,34. Si cambias el pipeline y esto falla, revisa
 //! `src/presets.rs`.
 
 use mallavoronoi::{io, pipeline, stats};
@@ -24,12 +24,12 @@ fn cilindro_estandar_dentro_de_lo_calibrado() {
         s.tube_diameter
     );
     assert!(
-        (34.0..=40.0).contains(&rings.holes_mean),
+        (32.0..=40.0).contains(&rings.holes_mean),
         "anillo {}",
         rings.holes_mean
     );
     assert!(
-        (2.5..=3.1).contains(&rings.gap_mean),
+        (2.5..=3.2).contains(&rings.gap_mean),
         "hueco {}",
         rings.gap_mean
     );

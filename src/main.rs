@@ -211,7 +211,19 @@ fn tubes_cmd(args: &[String]) -> std::io::Result<()> {
         },
     };
     let out = pipeline::run(io::load(input)?, &opts).map_err(std::io::Error::other)?;
-    io::save(&out.mesh, output)?;
+    let ext = output.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let name = output
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("MallaVoronoi");
+    std::fs::write(output, pipeline::encode(&out, ext, name)?)?;
+    if out.parts.len() > 1 {
+        println!(
+            "{} piezas procesadas por separado ({} demasiado pequenas, sin tocar)",
+            out.parts.len() - out.untouched(),
+            out.untouched()
+        );
+    }
     let p = out.params;
     println!(
         "{} curvas, r={:.4}, voxel={:.4}, blend={:.4} ({:?}), {}x(proyeccion + {} Taubin), \

@@ -98,9 +98,10 @@ fn read_zip(data: &[u8]) -> io::Result<HashMap<String, Vec<u8>>> {
             e += 4 + size;
         }
         p += 46 + nlen + elen + clen;
-        // Solo interesan los modelos y las relaciones.
+        // Solo interesan los modelos, las relaciones y la configuracion del
+        // slicer (tipos de parte: modificadores, volumenes negativos...).
         let lower = name.to_ascii_lowercase();
-        if !(lower.ends_with(".model") || lower.ends_with(".rels")) {
+        if !(lower.ends_with(".model") || lower.ends_with(".rels") || lower.ends_with(".config")) {
             continue;
         }
         if data.get(local..local + 4) != Some(&[0x50, 0x4b, 0x03, 0x04]) {
@@ -380,8 +381,89 @@ fn root_model(files: &HashMap<String, Vec<u8>>) -> String {
     "3D/3dmodel.model".to_string()
 }
 
+/// Partes que no se imprimen segun la configuracion del slicer
+/// (modificadores, volumenes negativos, bloqueadores/forzadores de soporte).
+#[derive(Default)]
+struct NonModelParts {
+    /// Bambu Studio / Orca Slicer (`Metadata/model_settings.config`):
+    /// (id del objeto, id de la parte = objectid del componente).
+    components: std::collections::HashSet<(String, String)>,
+    /// PrusaSlicer (`Metadata/Slic3r_PE_model.config`): rangos de triangulos
+    /// (incluidos) de cada objeto.
+    triangles: HashMap<String, Vec<(u32, u32)>>,
+}
+
+impl NonModelParts {
+    fn read(files: &HashMap<String, Vec<u8>>) -> NonModelParts {
+        let mut n = NonModelParts::default();
+        if let Some(cfg) = files.get("Metadata/model_settings.config") {
+            let xml = String::from_utf8_lossy(cfg);
+            let mut object: Option<String> = None;
+            let _ = for_each_tag(&xml, |t| {
+                match (t.name, t.closing) {
+                    ("object", false) => object = t.attr("id").map(str::to_string),
+                    ("object", true) => object = None,
+                    ("part", false) => {
+                        let sub = t.attr("subtype").unwrap_or("normal_part");
+                        if let (Some(o), Some(id)) = (&object, t.attr("id"))
+                            && sub != "normal_part"
+                        {
+                            n.components.insert((o.clone(), id.to_string()));
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            });
+        }
+        if let Some(cfg) = files.get("Metadata/Slic3r_PE_model.config") {
+            let xml = String::from_utf8_lossy(cfg);
+            let mut object: Option<String> = None;
+            let mut volume: Option<(u32, u32)> = None;
+            let _ = for_each_tag(&xml, |t| {
+                match (t.name, t.closing) {
+                    ("object", false) => object = t.attr("id").map(str::to_string),
+                    ("object", true) => object = None,
+                    ("volume", false) => {
+                        let num = |k: &str| t.attr(k).and_then(|v| v.parse().ok());
+                        volume = num("firstid").zip(num("lastid"));
+                    }
+                    ("volume", true) => volume = None,
+                    ("metadata", false)
+                        if t.attr("type") == Some("volume")
+                            && t.attr("key") == Some("volume_type") =>
+                    {
+                        if let (Some(o), Some(r), Some(v)) = (&object, volume, t.attr("value"))
+                            && v != "ModelPart"
+                        {
+                            n.triangles.entry(o.clone()).or_default().push(r);
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            });
+        }
+        n
+    }
+
+    fn skip_component(&self, object: &str, part: &str) -> bool {
+        self.components
+            .contains(&(object.to_string(), part.to_string()))
+    }
+
+    fn skip_triangle(&self, object: &str, t: usize) -> bool {
+        self.triangles.get(object).is_some_and(|rs| {
+            rs.iter()
+                .any(|&(a, b)| (a as usize..=b as usize).contains(&t))
+        })
+    }
+}
+
 /// Lee un 3MF y junta en una malla todos los objetos colocados en la cama
-/// (`<build><item>`), con sus transformaciones.
+/// (`<build><item>`), con sus transformaciones. Ignora los modificadores y
+/// volumenes negativos de los proyectos de Bambu Studio, Orca Slicer y
+/// PrusaSlicer.
 pub fn parse_3mf(data: &[u8]) -> io::Result<Mesh> {
     let files = read_zip(data)?;
     let root = root_model(&files);
@@ -397,11 +479,15 @@ pub fn parse_3mf(data: &[u8]) -> io::Result<Mesh> {
         .get(&root)
         .ok_or_else(|| bad(format!("falta el modelo principal {root}")))?;
     let unit = root_mf.unit;
+    let skip = NonModelParts::read(&files);
 
     let mut vertices: Vec<Vec3> = Vec::new();
     let mut faces: Vec<[u32; 3]> = Vec::new();
+    #[allow(clippy::too_many_arguments)]
     fn add(
         models: &HashMap<String, ModelFile>,
+        skip: &NonModelParts,
+        root: &str,
         file: &str,
         id: &str,
         xf: &Xf,
@@ -418,7 +504,11 @@ pub fn parse_3mf(data: &[u8]) -> io::Result<Mesh> {
         let base = vertices.len() as u32;
         let n = obj.vertices.len() as u32;
         vertices.extend(obj.vertices.iter().map(|p| xf.apply(*p)));
-        for t in &obj.triangles {
+        let in_root = file == root;
+        for (ti, t) in obj.triangles.iter().enumerate() {
+            if in_root && skip.skip_triangle(id, ti) {
+                continue;
+            }
             if t.iter().any(|&i| i >= n) {
                 return Err(bad(format!(
                     "triangulo con indice fuera de rango en objeto {id}"
@@ -427,9 +517,14 @@ pub fn parse_3mf(data: &[u8]) -> io::Result<Mesh> {
             faces.push([t[0] + base, t[1] + base, t[2] + base]);
         }
         for c in &obj.components {
+            if in_root && skip.skip_component(id, &c.object) {
+                continue;
+            }
             let child_file = c.path.as_deref().unwrap_or(file);
             add(
                 models,
+                skip,
+                root,
                 child_file,
                 &c.object,
                 &c.xf.then(xf),
@@ -444,6 +539,8 @@ pub fn parse_3mf(data: &[u8]) -> io::Result<Mesh> {
         let file = item.path.as_deref().unwrap_or(&root);
         add(
             &models,
+            &skip,
+            &root,
             file,
             &item.object,
             &item.xf,
@@ -540,9 +637,19 @@ fn write_zip(entries: &[(&str, &[u8])], level: u8) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Escribe la malla como 3MF (un objeto, en milimetros). Las coordenadas
-/// van con la precision de f32 (como en STL).
+/// Escribe la malla como 3MF (un objeto, en milimetros).
 pub fn to_3mf(mesh: &Mesh, name: &str) -> io::Result<Vec<u8>> {
+    to_3mf_parts(mesh, &[(0..mesh.vertices.len(), 0..mesh.faces.len())], name)
+}
+
+/// Escribe la malla como 3MF con un objeto por pieza. Cada pieza es un rango
+/// contiguo de vertices y de caras (las caras solo usan vertices de su
+/// rango). Coordenadas con la precision de f32 (como en STL).
+pub fn to_3mf_parts(
+    mesh: &Mesh,
+    parts: &[(std::ops::Range<usize>, std::ops::Range<usize>)],
+    name: &str,
+) -> io::Result<Vec<u8>> {
     use std::fmt::Write;
     let esc: String = name
         .chars()
@@ -556,26 +663,47 @@ pub fn to_3mf(mesh: &Mesh, name: &str) -> io::Result<Vec<u8>> {
          <metadata name=\"Application\">MallaVoronoi</metadata>\n\
          <resources>\n",
     );
-    let _ = writeln!(
-        xml,
-        "<object id=\"1\" type=\"model\" name=\"{esc}\"><mesh><vertices>"
-    );
-    for v in &mesh.vertices {
+    for (k, (vr, fr)) in parts.iter().enumerate() {
+        let label = if parts.len() > 1 {
+            format!("{esc} {}", k + 1)
+        } else {
+            esc.clone()
+        };
         let _ = writeln!(
             xml,
-            "<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-            v[0] as f32, v[1] as f32, v[2] as f32
+            "<object id=\"{}\" type=\"model\" name=\"{label}\"><mesh><vertices>",
+            k + 1
         );
+        for v in &mesh.vertices[vr.clone()] {
+            let _ = writeln!(
+                xml,
+                "<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+                v[0] as f32, v[1] as f32, v[2] as f32
+            );
+        }
+        xml.push_str("</vertices><triangles>\n");
+        let base = vr.start as u32;
+        for f in &mesh.faces[fr.clone()] {
+            if f.iter()
+                .any(|&i| (i as usize) < vr.start || (i as usize) >= vr.end)
+            {
+                return Err(bad("pieza con caras fuera de su rango de vertices"));
+            }
+            let _ = writeln!(
+                xml,
+                "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>",
+                f[0] - base,
+                f[1] - base,
+                f[2] - base
+            );
+        }
+        xml.push_str("</triangles></mesh></object>\n");
     }
-    xml.push_str("</vertices><triangles>\n");
-    for f in &mesh.faces {
-        let _ = writeln!(
-            xml,
-            "<triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>",
-            f[0], f[1], f[2]
-        );
+    xml.push_str("</resources>\n<build>\n");
+    for k in 0..parts.len() {
+        let _ = writeln!(xml, "<item objectid=\"{}\"/>", k + 1);
     }
-    xml.push_str("</triangles></mesh></object>\n</resources>\n<build><item objectid=\"1\"/></build>\n</model>\n");
+    xml.push_str("</build>\n</model>\n");
 
     let content_types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
         <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -699,6 +827,62 @@ pub(crate) mod tests {
         assert!((m.volume() - 2.0 / 6.0).abs() < 1e-9);
         let (lo, hi) = m.bounds();
         assert!((lo[0] - 100.0).abs() < 1e-9 && (hi[0] - 106.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn varias_piezas_y_modificadores() {
+        // Dos piezas en un 3MF de salida -> dos objetos al releer, en su sitio.
+        let a = crate::tubes::build_tubes(
+            &[vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]],
+            &crate::tubes::TubeParams::for_radius(1.0),
+        );
+        let mut m = a.clone();
+        let (v0, f0) = (m.vertices.len(), m.faces.len());
+        let mut b = a.clone();
+        for v in &mut b.vertices {
+            v[1] += 20.0;
+        }
+        m.append(&b);
+        let parts = [(0..v0, 0..f0), (v0..m.vertices.len(), f0..m.faces.len())];
+        let zip = to_3mf_parts(&m, &parts, "pieza").unwrap();
+        let back = parse_3mf(&zip).unwrap();
+        assert_eq!(back.faces.len(), m.faces.len());
+        assert_eq!(back.split_components().len(), 2);
+
+        // Proyecto tipo Bambu/Orca: la parte 2 es un modificador -> se ignora.
+        let root = r#"<model unit="millimeter" xmlns:p="p"><resources>
+            <object id="5" type="model"><components>
+              <component p:path="/3D/Objects/o.model" objectid="1"/>
+              <component p:path="/3D/Objects/o.model" objectid="2" transform="1 0 0 0 1 0 0 0 1 50 0 0"/>
+            </components></object></resources>
+            <build><item objectid="5"/></build></model>"#;
+        let obj = format!(
+            r#"<model unit="millimeter"><resources><object id="1" type="model">{TETRA_MESH}</object><object id="2" type="model">{TETRA_MESH}</object></resources></model>"#
+        );
+        let cfg = r#"<config><object id="5"><part id="1" subtype="normal_part"/><part id="2" subtype="modifier_part"/></object></config>"#;
+        let zip = make_zip(&[
+            ("3D/3dmodel.model", root),
+            ("3D/Objects/o.model", &obj),
+            ("Metadata/model_settings.config", cfg),
+        ]);
+        let m = parse_3mf(&zip).unwrap();
+        assert_eq!(m.faces.len(), 4, "el modificador no se carga");
+
+        // Proyecto tipo PrusaSlicer: triangulos 4-7 son un volumen negativo.
+        let mesh2 = TETRA_MESH.replace("</triangles>", r#"<triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/></triangles>"#);
+        let root = format!(
+            r#"<model unit="millimeter"><resources><object id="1" type="model">{mesh2}</object></resources><build><item objectid="1"/></build></model>"#
+        );
+        let cfg = r#"<config><object id="1"><volume firstid="0" lastid="3"><metadata type="volume" key="volume_type" value="ModelPart"/></volume><volume firstid="4" lastid="7"><metadata type="volume" key="volume_type" value="NegativeVolume"/></volume></object></config>"#;
+        let zip = make_zip(&[
+            ("3D/3dmodel.model", &root),
+            ("Metadata/Slic3r_PE_model.config", cfg),
+        ]);
+        assert_eq!(
+            parse_3mf(&zip).unwrap().faces.len(),
+            4,
+            "el volumen negativo no se carga"
+        );
     }
 
     #[test]

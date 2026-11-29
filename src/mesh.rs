@@ -217,6 +217,58 @@ impl Mesh {
 }
 
 impl Mesh {
+    /// Separa la malla en piezas conexas (caras que comparten vertices), en
+    /// el orden en que aparece su primera cara. Cada pieza tiene sus propios
+    /// vertices.
+    pub fn split_components(&self) -> Vec<Mesh> {
+        let n = self.vertices.len();
+        let mut parent: Vec<u32> = (0..n as u32).collect();
+        fn find(p: &mut [u32], mut x: u32) -> u32 {
+            while p[x as usize] != x {
+                p[x as usize] = p[p[x as usize] as usize];
+                x = p[x as usize];
+            }
+            x
+        }
+        for f in &self.faces {
+            let a = find(&mut parent, f[0]);
+            for &v in &f[1..] {
+                let b = find(&mut parent, v);
+                if a != b {
+                    parent[b as usize] = a;
+                }
+            }
+        }
+        let mut piece_of_root: HashMap<u32, usize> = HashMap::new();
+        let mut pieces: Vec<Mesh> = Vec::new();
+        let mut remap: Vec<u32> = vec![u32::MAX; n];
+        for f in &self.faces {
+            let root = find(&mut parent, f[0]);
+            let k = *piece_of_root.entry(root).or_insert_with(|| {
+                pieces.push(Mesh::default());
+                pieces.len() - 1
+            });
+            let piece = &mut pieces[k];
+            let face = f.map(|v| {
+                if remap[v as usize] == u32::MAX {
+                    remap[v as usize] = piece.vertices.len() as u32;
+                    piece.vertices.push(self.vertices[v as usize]);
+                }
+                remap[v as usize]
+            });
+            piece.faces.push(face);
+        }
+        pieces
+    }
+
+    /// Anade otra malla al final (sus indices se desplazan).
+    pub fn append(&mut self, other: &Mesh) {
+        let base = self.vertices.len() as u32;
+        self.vertices.extend_from_slice(&other.vertices);
+        self.faces
+            .extend(other.faces.iter().map(|f| f.map(|v| v + base)));
+    }
+
     /// Se queda con la pieza conexa con mas caras y quita vertices sin usar.
     /// Devuelve cuantas piezas se han quitado.
     pub fn keep_largest_component(&mut self) -> usize {
@@ -281,8 +333,14 @@ fn vertex_key(p: Vec3) -> [u64; 3] {
     p.map(|x| (if x == 0.0 { 0.0 } else { x }).to_bits())
 }
 
-/// Subdivide solo si la malla es demasiado gruesa para el Voronoi
-/// (port de `ensure_resolution`): arista media objetivo = cell_side / 6.
+/// Prepara la malla para el Voronoi (arista objetivo = cell_side / 6):
+/// 1. subdivision 1->4 de toda la malla mientras la arista media sea mayor
+///    que el objetivo;
+/// 2. despues, parte solo las aristas que sigan midiendo mas del doble del
+///    objetivo. Las mallas de CAD y de slicers mezclan triangulos diminutos
+///    (detalles) con triangulos enormes (zonas planas): la arista media sale
+///    pequena y sin este paso las zonas planas se quedaban con muy pocos
+///    vertices (tubos largos y rectos en vez de celdas).
 pub fn ensure_resolution(mesh: Mesh, num_seeds: usize, max_faces: usize) -> Mesh {
     let cell_side = (mesh.area() / num_seeds.max(1) as f64).sqrt();
     let target_edge = cell_side / 6.0;
@@ -292,7 +350,79 @@ pub fn ensure_resolution(mesh: Mesh, num_seeds: usize, max_faces: usize) -> Mesh
         mesh = mesh.subdivide();
         avg_edge = mesh.mean_edge_length();
     }
+    mesh.split_long_edges(2.0 * target_edge, max_faces);
     mesh
+}
+
+impl Mesh {
+    /// Parte las aristas mas largas que `max_edge` por su punto medio hasta
+    /// que ninguna lo sea (o se llegue a `max_faces`). Cada cara se divide en
+    /// 2, 3 o 4 segun cuantas aristas largas tenga; como el punto medio de
+    /// una arista es el mismo para sus dos caras, la malla sigue cerrada.
+    pub fn split_long_edges(&mut self, max_edge: f64, max_faces: usize) {
+        let max2 = max_edge * max_edge;
+        loop {
+            let mut mid: HashMap<(u32, u32), u32> = HashMap::new();
+            let long = |a: u32, b: u32, v: &[Vec3]| {
+                let d = sub(v[a as usize], v[b as usize]);
+                dot(d, d) > max2
+            };
+            let mut faces = Vec::with_capacity(self.faces.len());
+            let mut split_any = false;
+            for &[a, b, c] in &self.faces {
+                let la = long(a, b, &self.vertices);
+                let lb = long(b, c, &self.vertices);
+                let lc = long(c, a, &self.vertices);
+                if !(la || lb || lc) {
+                    faces.push([a, b, c]);
+                    continue;
+                }
+                split_any = true;
+                let mut m = |x: u32, y: u32, verts: &mut Vec<Vec3>| -> u32 {
+                    let key = if x < y { (x, y) } else { (y, x) };
+                    *mid.entry(key).or_insert_with(|| {
+                        verts.push(scale(add(verts[x as usize], verts[y as usize]), 0.5));
+                        (verts.len() - 1) as u32
+                    })
+                };
+                // Girar la cara para tratar los casos con una sola forma.
+                match (la, lb, lc) {
+                    (true, true, true) => {
+                        let (ab, bc, ca) = (
+                            m(a, b, &mut self.vertices),
+                            m(b, c, &mut self.vertices),
+                            m(c, a, &mut self.vertices),
+                        );
+                        faces.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
+                    }
+                    _ => {
+                        // Rotar (a,b,c) hasta que la primera arista sea larga y,
+                        // si hay dos, que sean la primera y la segunda.
+                        let rots = [
+                            (a, b, c, la, lb, lc),
+                            (b, c, a, lb, lc, la),
+                            (c, a, b, lc, la, lb),
+                        ];
+                        let &(p, q, r, l1, l2, _) = rots
+                            .iter()
+                            .find(|t| t.3 && (t.4 || !t.5))
+                            .expect("hay al menos una arista larga");
+                        let pq = m(p, q, &mut self.vertices);
+                        if l1 && l2 {
+                            let qr = m(q, r, &mut self.vertices);
+                            faces.extend([[pq, q, qr], [p, pq, qr], [p, qr, r]]);
+                        } else {
+                            faces.extend([[p, pq, r], [pq, q, r]]);
+                        }
+                    }
+                }
+            }
+            self.faces = faces;
+            if !split_any || self.faces.len() >= max_faces {
+                break;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -343,6 +473,46 @@ mod tests {
         m.faces.push([0, 1, 4]);
         m.remove_degenerate_faces();
         assert_eq!(m.faces.len(), 4);
+    }
+
+    #[test]
+    fn split_long_edges_cierra_y_limita() {
+        // Caja muy alargada: triangulos enormes en las caras largas.
+        let v = vec![
+            [0., 0., 0.],
+            [100., 0., 0.],
+            [100., 1., 0.],
+            [0., 1., 0.],
+            [0., 0., 1.],
+            [100., 0., 1.],
+            [100., 1., 1.],
+            [0., 1., 1.],
+        ];
+        let f = vec![
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ];
+        let mut m = Mesh::new(v, f);
+        let (a0, v0) = (m.area(), m.volume());
+        m.split_long_edges(2.0, 1_000_000);
+        assert!(m.is_watertight());
+        assert!((m.area() - a0).abs() < 1e-9 && (m.volume() - v0).abs() < 1e-9);
+        let longest = m
+            .edges_unique()
+            .iter()
+            .map(|[a, b]| dist(m.vertices[*a as usize], m.vertices[*b as usize]))
+            .fold(0.0, f64::max);
+        assert!(longest <= 2.0, "arista mas larga {longest}");
     }
 
     #[test]

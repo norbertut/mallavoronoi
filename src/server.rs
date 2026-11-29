@@ -437,7 +437,7 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
             );
         }
     };
-    let bytes = match io::to_bytes(&out.mesh, out_ext) {
+    let bytes = match pipeline::encode(&out, out_ext, &safe_stem(&filename)) {
         Ok(b) => b,
         Err(e) => {
             return json_error(
@@ -455,18 +455,14 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
         preview.len() as f64 / 1e6
     );
     let (lo, hi) = out.mesh.bounds();
-    let area = out.mesh.area();
-    let tube_mm = if area > 0.0 {
-        4.0 * out.mesh.volume() / area
-    } else {
-        0.0
-    };
+    let tube_mm = out.tube_diameter();
     let download = format!("{}_voronoi.{out_ext}", safe_stem(&filename));
     let nbytes = bytes.len();
     let id = store_result(download.clone(), bytes, preview);
     let json = format!(
         "{{\"id\": \"{id}\", \"filename\": \"{download}\", \"faces\": {faces}, \
          \"bytes\": {nbytes}, \"seconds\": {secs:.1}, \"cells\": {cells}, \
+         \"pieces\": {pieces}, \"untouched\": {untouched}, \
          \"tube_mm\": {tube_mm:.3}, \"size_mm\": [{:.1}, {:.1}, {:.1}]}}",
         hi[0] - lo[0],
         hi[1] - lo[1],
@@ -474,6 +470,8 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
         faces = out.mesh.faces.len(),
         secs = out.t_total,
         cells = opts.cells,
+        pieces = out.parts.len(),
+        untouched = out.untouched(),
     );
     Response::from_data(json.into_bytes())
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
