@@ -152,15 +152,21 @@ jobs:
             echo "La etiqueta $GITHUB_REF_NAME no coincide con la version de Cargo.toml (v$v)"
             exit 1
           fi
+      # Solo los ejecutables (no la version web, que tambien es un artefacto
+      # y lleva carpetas: con ella "gh release create" fallaba en la v0.1.2).
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: mallavoronoi-{windows-x64,macos,linux-x64}
           merge-multiple: true
       - run: ls -la dist
       - name: Crear la release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
+          gh release create "$GITHUB_REF_NAME" \
+            dist/mallavoronoi-windows-x64.exe \
+            dist/mallavoronoi-macos.zip \
+            dist/mallavoronoi-linux-x64.tar.gz \
             --title "MallaVoronoi $GITHUB_REF_NAME" \
             --notes-file .github/notas-release.md
