@@ -64,7 +64,8 @@ const I18N = (function () {
       err_format: "Formato no soportado: .{ext}. Usa STL, 3MF, OBJ, PLY u OFF.",
       err_unexpected: "Respuesta inesperada del servidor.",
       err_process: "Error al procesar el archivo.",
-      err_preview: "No se pudo cargar la vista previa."
+      err_preview: "No se pudo cargar la vista previa.",
+      err_connection: "No se pudo conectar con MallaVoronoi. ¿Sigue abierta la ventana del programa? Ábrelo de nuevo y vuelve a intentarlo."
     },
     en: {
       title: "MallaVoronoi · Norbert Rovira",
@@ -126,7 +127,8 @@ const I18N = (function () {
       err_format: "Unsupported format: .{ext}. Use STL, 3MF, OBJ, PLY or OFF.",
       err_unexpected: "Unexpected response from the server.",
       err_process: "Error processing the file.",
-      err_preview: "Could not load the preview."
+      err_preview: "Could not load the preview.",
+      err_connection: "Could not connect to MallaVoronoi. Is the program window still open? Start it again and retry."
     }
   };
 

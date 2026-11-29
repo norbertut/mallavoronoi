@@ -127,7 +127,8 @@
       renderResult();
       show(result, true);
     } catch (err) {
-      setError(err.message);
+      // fetch lanza TypeError cuando no hay servidor (programa cerrado).
+      setError(err instanceof TypeError ? { key: "err_connection" } : err.message);
       show(ovEmpty, true);
     } finally {
       busy(false);
