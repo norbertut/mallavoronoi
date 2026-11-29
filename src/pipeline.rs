@@ -9,11 +9,11 @@
 //! - las piezas demasiado pequenas (menos de `MIN_CELLS_PER_PIECE` celdas)
 //!   se dejan sin tocar.
 
+use crate::clock::Timer;
 use crate::mesh::{self, Mesh};
 use crate::tubes::{self, Blend, Reduction, RefineOpts, TubeParams};
 use crate::{presets, voronoi};
 use std::ops::Range;
-use std::time::Instant;
 
 /// Limite de caras al subdividir la entrada (por pieza).
 pub const MAX_SUBDIVIDED_FACES: usize = 2_000_000;
@@ -110,7 +110,7 @@ fn run_piece(
     opts: &Options,
     refine: &RefineOpts,
 ) -> Result<PieceResult, String> {
-    let t = Instant::now();
+    let t = Timer::start();
     let m = mesh::ensure_resolution(input, cells, MAX_SUBDIVIDED_FACES);
     let c = voronoi::generate_curves(&m, cells, rng, opts.lloyd);
     if c.paths.is_empty() {
@@ -118,7 +118,7 @@ fn run_piece(
             "No se generaron curvas Voronoi (malla demasiado pequena o degenerada).".into(),
         );
     }
-    let t_voronoi = t.elapsed().as_secs_f64();
+    let t_voronoi = t.secs();
     let r = c.cell_side * opts.radius_frac;
     let mut p = TubeParams::for_radius(r);
     if let Some(v) = opts.voxel_frac {
@@ -144,7 +144,7 @@ fn run_piece(
 }
 
 pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
-    let t = Instant::now();
+    let t = Timer::start();
     let pieces = input.split_components();
     let areas: Vec<f64> = pieces.iter().map(Mesh::area).collect();
     let total_area: f64 = areas.iter().sum();
@@ -199,7 +199,7 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
         params,
         loose_removed,
         t_voronoi,
-        t_total: t.elapsed().as_secs_f64(),
+        t_total: t.secs(),
     })
 }
 
@@ -216,6 +216,77 @@ pub fn encode(out: &Output, ext: &str, name: &str) -> std::io::Result<Vec<u8>> {
     } else {
         crate::io::to_bytes(&out.mesh, ext)
     }
+}
+
+/// Traduce el formulario a opciones del pipeline.
+pub fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
+    let mut o = Options::default();
+    if let Some(h) = field("holes") {
+        o.cells = presets::cells_for(h.trim());
+    }
+    if let Some(t) = field("thick") {
+        o.radius_frac = presets::radius_frac_for(t.trim());
+    }
+    o.refine.organic_iters = match field("finish").as_deref() {
+        Some("soft") => 20,
+        Some("exact") => 0,
+        _ => RefineOpts::default().organic_iters,
+    };
+    o.refine.reduction = match field("fileSize").as_deref() {
+        Some("small") => Reduction::Faces(1_000_000),
+        Some("large") => Reduction::Faces(4_000_000),
+        Some("full") => Reduction::None,
+        _ => Reduction::Faces(tubes::DEFAULT_TARGET_FACES),
+    };
+    o
+}
+
+/// Caras maximas de la vista previa del navegador.
+pub const PREVIEW_FACES: usize = 250_000;
+
+/// Version ligera para el visor: u32 n_vertices, u32 n_caras, f32 x3 por
+/// vertice, u32 x3 por cara (little-endian).
+pub fn preview_bytes(mesh: &crate::mesh::Mesh) -> Vec<u8> {
+    let small;
+    let m = if mesh.faces.len() > PREVIEW_FACES {
+        small = crate::decimate::decimate(mesh, PREVIEW_FACES);
+        &small
+    } else {
+        mesh
+    };
+    let mut out = Vec::with_capacity(8 + m.vertices.len() * 12 + m.faces.len() * 12);
+    out.extend_from_slice(&(m.vertices.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(m.faces.len() as u32).to_le_bytes());
+    for v in &m.vertices {
+        for x in v {
+            out.extend_from_slice(&(*x as f32).to_le_bytes());
+        }
+    }
+    for f in &m.faces {
+        for i in f {
+            out.extend_from_slice(&i.to_le_bytes());
+        }
+    }
+    out
+}
+
+/// Resumen del resultado en JSON (lo usan el servidor y la version web).
+pub fn summary_json(out: &Output, id: &str, filename: &str, nbytes: usize, cells: usize) -> String {
+    let (lo, hi) = out.mesh.bounds();
+    format!(
+        "{{\"id\": \"{id}\", \"filename\": \"{filename}\", \"faces\": {faces}, \
+         \"bytes\": {nbytes}, \"seconds\": {secs:.1}, \"cells\": {cells}, \
+         \"pieces\": {pieces}, \"untouched\": {untouched}, \
+         \"tube_mm\": {tube_mm:.3}, \"size_mm\": [{:.1}, {:.1}, {:.1}]}}",
+        hi[0] - lo[0],
+        hi[1] - lo[1],
+        hi[2] - lo[2],
+        faces = out.mesh.faces.len(),
+        secs = out.t_total,
+        pieces = out.parts.len(),
+        untouched = out.untouched(),
+        tube_mm = out.tube_diameter(),
+    )
 }
 
 #[cfg(test)]

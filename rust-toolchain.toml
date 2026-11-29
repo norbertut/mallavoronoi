@@ -5,3 +5,4 @@
 channel = "1.100.0"
 components = ["clippy", "rustfmt"]
 profile = "minimal"
+targets = ["wasm32-unknown-unknown"]

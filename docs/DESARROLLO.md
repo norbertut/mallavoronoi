@@ -22,11 +22,41 @@ proceso (`src/pipeline.rs`).
 | `src/decimate.rs` | Reducción de caras por error cuadrático |
 | `src/stats.rs` | Métricas: grosor, agujeros, anillos de corte |
 | `src/kdtree.rs`, `src/rng.rs` | KD-tree y generador aleatorio reproducible |
+| `src/lang.rs`, `src/clock.rs` | Mensajes ES/EN y cronómetro (también compilan para el navegador) |
+| `wasm/` | Versión web: el motor como módulo WebAssembly (interfaz mínima, sin wasm-bindgen) |
+| `web/` | `build.sh` monta la web estática en `web/dist`; `_headers` para Cloudflare Pages |
 | `build.rs` | Mete `static/` dentro del binario |
 | `static/` | Frontend: `index.html`, `app.js`, `viewer.js` (visor WebGL2 propio), `i18n.js` (textos ES/EN) |
 
 Dependencias: `rayon` (paralelismo), `tiny_http` (servidor), `miniz_oxide`
 (deflate). Todo Rust puro: compila igual en Windows, macOS y Linux.
+
+## Versión web (WebAssembly)
+
+La misma página funciona de dos formas, según `<meta name="mv-backend">` en
+`static/index.html`:
+
+- `server` (por defecto): aplicación de escritorio; procesa el servidor local.
+- `wasm`: versión web; procesa el navegador con el motor compilado a
+  WebAssembly (`wasm/`), en un Web Worker (`static/worker.js`) para que la
+  página no se congele. El fichero no sale del ordenador del usuario.
+
+`bash web/build.sh` compila `wasm/` (`--target wasm32-unknown-unknown`) y monta
+`web/dist` (unos 600 KB): `index.html` en modo `wasm`, `static/` y
+`static/mallavoronoi.wasm`. Se sirve con cualquier alojamiento estático. Para
+probarla en local: `python -m http.server 5006 --directory web/dist`.
+
+Interfaz del módulo (`wasm/src/lib.rs`): `mv_alloc` / `mv_free`, `mv_process`
+(fichero + opciones `clave=valor&...` con las mismas claves que el formulario)
+y `mv_result_ptr` / `mv_result_len` (0 fichero, 1 vista previa, 2 JSON o error).
+
+Diferencias con la aplicación:
+
+- Un solo núcleo (en el navegador no hay hilos sin COOP/COEP y una compilación
+  especial): el cilindro estándar tarda ~36 s (la aplicación, ~8 s).
+- Memoria: el proceso usa ~1,7 GB; cabe en el límite de 4 GB de los navegadores
+  de escritorio, no en muchos móviles. Por eso la web oculta "Sin reducir".
+- La página avisa de que es más lenta y enlaza a la descarga de la aplicación.
 
 ## Idiomas
 
@@ -163,11 +193,14 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
 
 ## Hoja de ruta
 
-- [ ] **Releases**: GitHub Actions compila Windows, Linux y macOS (Intel y
-      Apple Silicon) y publica los ejecutables en cada versión.
-- [ ] **Versión web (WASM)**: compilar el motor a WebAssembly para usarlo en el
-      navegador sin descargar nada (más lento y con limite de memoria: valorar
-      ocultar "sin reducir").
+- [x] **Releases**: GitHub Actions compila Windows, Linux y macOS (Intel y
+      Apple Silicon) y publica los ejecutables en cada versión (v0.1.0, v0.1.1).
+- [x] **Versión web (WASM)**: `wasm/` + `static/worker.js` + `web/build.sh`.
+      Probada en local: cilindro en ~36 s con un núcleo, misma malla que la
+      aplicación. GitHub Actions monta `web/dist` en cada cambio (artefacto
+      `mallavoronoi-web`).
+- [ ] **Varios núcleos en la web** (opcional): hilos de WebAssembly con Rust
+      nightly (`build-std`, atomics) y cabeceras COOP/COEP.
 - [ ] **Publicación web**: Cloudflare Pages en un subdominio
       (p. ej. `mallavoronoi.norbertrovira.com`) con las cabeceras COOP/COEP para
       usar varios núcleos; enlazado desde `norbertrovira.com/MallaVoronoi`

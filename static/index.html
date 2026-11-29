@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- server = aplicacion de escritorio; wasm = version web (lo cambia web/build.sh) -->
+<meta name="mv-backend" content="server">
 <meta name="description" content="MallaVoronoi: convierte tus piezas 3D en una malla Voronoi lista para imprimir. Todo se procesa en tu ordenador.">
 <title>MallaVoronoi · Norbert Rovira</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -164,6 +166,10 @@ a:hover { color: var(--nr-graphite); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .elapsed { font-family: var(--nr-font-mono); color: var(--nr-grey); font-size: .85rem; }
 .hidden { display: none !important; }
+.web-only { display: none; }
+.web-version .web-only { display: block; }
+.web-version .desktop-only { display: none; }
+.web-note { margin-top: 12px; font-size: .9rem; color: var(--nr-ink-3); }
 
 .result { border-top: 1px solid var(--nr-panel-line); padding: 18px 20px 20px; background: rgba(19,20,24,.94); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
@@ -274,6 +280,7 @@ a:hover { color: var(--nr-graphite); }
       <div class="step">
         <div class="step-head"><span class="step-num">03</span><h3 data-i18n="step3">Genera y previsualiza</h3></div>
         <button type="submit" class="btn btn-block" id="fbut">Generar malla Voronoi</button>
+        <p class="web-note web-only"><span data-i18n="web_note">Versión web: funciona en tu navegador sin instalar nada, pero es más lenta. Para piezas grandes, </span><a href="https://github.com/norbertut/mallavoronoi/releases/latest" target="_blank" rel="noopener" data-i18n="web_download">descarga la aplicación</a>.</p>
         <div id="error" class="msg-error hidden"></div>
       </div>
     </form>
@@ -292,7 +299,8 @@ a:hover { color: var(--nr-graphite); }
         <div class="viewer-overlay hidden" id="ov-busy">
           <div class="spinner"></div>
           <div class="big" data-i18n="busy_big">Generando la malla…</div>
-          <div data-i18n="busy_small">Suele tardar entre 5 y 20 segundos.</div>
+          <div class="desktop-only" data-i18n="busy_small">Suele tardar entre 5 y 20 segundos.</div>
+          <div class="web-only" data-i18n="busy_small_web">En la versión web puede tardar uno o dos minutos.</div>
           <div class="elapsed" id="elapsed">0 s</div>
         </div>
       </div>

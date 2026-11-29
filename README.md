@@ -85,6 +85,7 @@ Hace falta [Rust](https://rustup.rs); la versión la fija `rust-toolchain.toml`.
 cargo build --release              # ejecutable en target/release/
 cargo test --release               # tests
 cargo test --release -- --ignored  # calibración (lento)
+bash web/build.sh                  # versión web (WebAssembly) en web/dist
 ```
 
 En Windows sin Visual Studio, ver "Plataformas" en `docs/DESARROLLO.md`.

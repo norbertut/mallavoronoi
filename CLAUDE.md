@@ -31,6 +31,8 @@ un solo binario con app web local + CLI. Repositorio público (GPL-3.0).
 - Este repositorio es público: no subir modelos de terceros ni datos
   personales, ni referencias a otras herramientas con las que se compara.
   Eso va a la carpeta privada.
+- La página (`static/`) sirve para la aplicación (modo `server`) y para la
+  versión web (modo `wasm`): si cambias `app.js`, prueba los dos.
 - Antes de commit: `cargo fmt`, `cargo clippy --release --all-targets` sin
   avisos y `cargo test --release`.
 - En el Bash de Claude Code `set -e` no detiene la cadena: encadenar con `&&`.
@@ -42,4 +44,5 @@ cargo run --release                                   # app web
 cargo run --release -- tubes tests/fixtures/cilindro.stl out.stl --stats
 cargo test --release
 cargo test --release -- --ignored                     # calibración
+bash web/build.sh                                     # versión web en web/dist
 ```

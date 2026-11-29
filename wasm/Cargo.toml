@@ -1,0 +1,13 @@
+[package]
+name = "mallavoronoi-wasm"
+version = "0.1.1"
+edition = "2024"
+description = "MallaVoronoi para el navegador (WebAssembly)"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mallavoronoi = { path = ".." }

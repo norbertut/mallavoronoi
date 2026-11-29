@@ -12,9 +12,8 @@
 //!
 //! Se guardan los 3 ultimos resultados en memoria.
 
-use crate::pipeline::{self, Options};
-use crate::tubes::Reduction;
-use crate::{io, presets, tubes};
+use crate::lang::Lang;
+use crate::{io, pipeline};
 use std::io::Read;
 use std::sync::Mutex;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -86,89 +85,34 @@ fn json_error(code: u16, msg: &str) -> Response<std::io::Cursor<Vec<u8>>> {
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
 }
 
-/// Idioma de los mensajes de error.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Lang {
-    Es,
-    En,
-}
-
-impl Lang {
-    fn parse(s: &str) -> Option<Lang> {
-        match s.trim() {
-            "es" => Some(Lang::Es),
-            "en" => Some(Lang::En),
-            _ => None,
-        }
+/// Idioma de la peticion: parametro `?lang=` o, si no viene, cabecera
+/// Accept-Language (espanol si empieza por "es" o no hay cabecera).
+fn lang_of_request(req: &Request) -> Lang {
+    let query = req.url().split_once('?').map(|(_, q)| q).unwrap_or("");
+    if let Some(l) = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("lang="))
+        .and_then(Lang::parse)
+    {
+        return l;
     }
-    /// Del parametro `?lang=` o, si no viene, de la cabecera Accept-Language
-    /// (espanol si empieza por "es" o no hay cabecera; ingles en otro caso).
-    fn of_request(req: &Request) -> Lang {
-        let query = req.url().split_once('?').map(|(_, q)| q).unwrap_or("");
-        if let Some(l) = query
-            .split('&')
-            .find_map(|kv| kv.strip_prefix("lang="))
-            .and_then(Lang::parse)
-        {
-            return l;
-        }
-        let accept = req
-            .headers()
-            .iter()
-            .find(|h| h.field.equiv("Accept-Language"))
-            .map(|h| h.value.as_str().to_ascii_lowercase())
-            .unwrap_or_default();
-        if accept.is_empty() || accept.starts_with("es") {
-            Lang::Es
-        } else {
-            Lang::En
-        }
-    }
-    fn pick<'a>(self, es: &'a str, en: &'a str) -> &'a str {
-        if self == Lang::En { en } else { es }
-    }
-
-    /// Traduce los detalles de error mas habituales del motor (que estan en
-    /// espanol). Los poco frecuentes se quedan como estan.
-    fn detail(self, msg: &str) -> String {
-        if self == Lang::Es {
-            return msg.to_string();
-        }
-        const KNOWN: &[(&str, &str)] = &[
-            (
-                "El archivo no contiene una malla triangular valida.",
-                "The file does not contain a valid triangle mesh.",
-            ),
-            (
-                "STL no reconocido (ni binario ni ascii).",
-                "Unrecognised STL (neither binary nor ASCII).",
-            ),
-            ("3MF: no es un ZIP valido", "3MF: not a valid ZIP file"),
-            (
-                "3MF: no contiene ninguna malla colocada en la cama",
-                "3MF: no mesh placed on the build plate",
-            ),
-            ("3MF: ZIP truncado", "3MF: truncated ZIP file"),
-            (
-                "No se generaron curvas Voronoi (malla demasiado pequena o degenerada).",
-                "No Voronoi curves were generated (mesh too small or degenerate).",
-            ),
-            (
-                "La malla resultante esta vacia.",
-                "The resulting mesh is empty.",
-            ),
-        ];
-        KNOWN
-            .iter()
-            .find(|(es, _)| msg.contains(es))
-            .map_or_else(|| msg.to_string(), |(es, en)| msg.replace(es, en))
+    let accept = req
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Accept-Language"))
+        .map(|h| h.value.as_str().to_ascii_lowercase())
+        .unwrap_or_default();
+    if accept.is_empty() || accept.starts_with("es") {
+        Lang::Es
+    } else {
+        Lang::En
     }
 }
 
 fn handle(mut req: Request) {
     let url = req.url().split('?').next().unwrap_or("/").to_string();
     let method = req.method().clone();
-    let lang = Lang::of_request(&req);
+    let lang = lang_of_request(&req);
     let not_found = || json_error(404, lang.pick("No encontrado", "Not found"));
     let result = match (method, url.as_str()) {
         (Method::Get, "/") => serve_static("/static/index.html").unwrap_or_else(not_found),
@@ -282,29 +226,6 @@ fn safe_stem(name: &str) -> String {
     if s.is_empty() { "modelo".into() } else { s }
 }
 
-/// Traduce el formulario a opciones del pipeline.
-fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
-    let mut o = Options::default();
-    if let Some(h) = field("holes") {
-        o.cells = presets::cells_for(h.trim());
-    }
-    if let Some(t) = field("thick") {
-        o.radius_frac = presets::radius_frac_for(t.trim());
-    }
-    o.refine.organic_iters = match field("finish").as_deref() {
-        Some("soft") => 20,
-        Some("exact") => 0,
-        _ => tubes::RefineOpts::default().organic_iters,
-    };
-    o.refine.reduction = match field("fileSize").as_deref() {
-        Some("small") => Reduction::Faces(1_000_000),
-        Some("large") => Reduction::Faces(4_000_000),
-        Some("full") => Reduction::None,
-        _ => Reduction::Faces(tubes::DEFAULT_TARGET_FACES),
-    };
-    o
-}
-
 fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> {
     let ctype = req
         .headers()
@@ -401,7 +322,7 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
         Some(f) if f == "3mf" => "3mf",
         _ => "stl",
     };
-    let opts = options_from_form(field);
+    let opts = pipeline::options_from_form(field);
 
     let _turn = BUSY.lock().unwrap_or_else(|e| e.into_inner());
     println!(
@@ -446,7 +367,7 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
             );
         }
     };
-    let preview = preview_bytes(&out.mesh);
+    let preview = pipeline::preview_bytes(&out.mesh);
     println!(
         "  hecho en {:.1} s: {} caras, {:.1} MB (vista previa {:.1} MB)",
         out.t_total,
@@ -454,56 +375,12 @@ fn process(req: &mut Request, lang: Lang) -> Response<std::io::Cursor<Vec<u8>>> 
         bytes.len() as f64 / 1e6,
         preview.len() as f64 / 1e6
     );
-    let (lo, hi) = out.mesh.bounds();
-    let tube_mm = out.tube_diameter();
     let download = format!("{}_voronoi.{out_ext}", safe_stem(&filename));
     let nbytes = bytes.len();
     let id = store_result(download.clone(), bytes, preview);
-    let json = format!(
-        "{{\"id\": \"{id}\", \"filename\": \"{download}\", \"faces\": {faces}, \
-         \"bytes\": {nbytes}, \"seconds\": {secs:.1}, \"cells\": {cells}, \
-         \"pieces\": {pieces}, \"untouched\": {untouched}, \
-         \"tube_mm\": {tube_mm:.3}, \"size_mm\": [{:.1}, {:.1}, {:.1}]}}",
-        hi[0] - lo[0],
-        hi[1] - lo[1],
-        hi[2] - lo[2],
-        faces = out.mesh.faces.len(),
-        secs = out.t_total,
-        cells = opts.cells,
-        pieces = out.parts.len(),
-        untouched = out.untouched(),
-    );
+    let json = pipeline::summary_json(&out, &id, &download, nbytes, opts.cells);
     Response::from_data(json.into_bytes())
         .with_header(header("Content-Type", "application/json; charset=utf-8"))
-}
-
-/// Caras maximas de la vista previa del navegador.
-const PREVIEW_FACES: usize = 250_000;
-
-/// Version ligera para el visor: u32 n_vertices, u32 n_caras, f32 x3 por
-/// vertice, u32 x3 por cara (little-endian).
-fn preview_bytes(mesh: &crate::mesh::Mesh) -> Vec<u8> {
-    let small;
-    let m = if mesh.faces.len() > PREVIEW_FACES {
-        small = crate::decimate::decimate(mesh, PREVIEW_FACES);
-        &small
-    } else {
-        mesh
-    };
-    let mut out = Vec::with_capacity(8 + m.vertices.len() * 12 + m.faces.len() * 12);
-    out.extend_from_slice(&(m.vertices.len() as u32).to_le_bytes());
-    out.extend_from_slice(&(m.faces.len() as u32).to_le_bytes());
-    for v in &m.vertices {
-        for x in v {
-            out.extend_from_slice(&(*x as f32).to_le_bytes());
-        }
-    }
-    for f in &m.faces {
-        for i in f {
-            out.extend_from_slice(&i.to_le_bytes());
-        }
-    }
-    out
 }
 
 /// Resultado guardado para la vista previa y la descarga.
@@ -592,24 +469,11 @@ Content-Type: application/octet-stream\r\n\r\n\x00\x01\r\n\r\n\r\n--XyZ--\r\n";
             "fileSize" => Some("full".to_string()),
             _ => None,
         };
-        let o = options_from_form(f);
-        assert_eq!(o.cells, presets::CELLS_MORE);
-        assert_eq!(o.radius_frac, presets::RADIUS_FRAC_THICK);
+        let o = pipeline::options_from_form(f);
+        assert_eq!(o.cells, crate::presets::CELLS_MORE);
+        assert_eq!(o.radius_frac, crate::presets::RADIUS_FRAC_THICK);
         assert_eq!(o.refine.organic_iters, 0);
-        assert_eq!(o.refine.reduction, Reduction::None);
-    }
-
-    #[test]
-    fn idioma_de_los_mensajes() {
-        assert_eq!(Lang::parse("en"), Some(Lang::En));
-        assert_eq!(Lang::parse("fr"), None);
-        assert_eq!(Lang::En.pick("hola", "hello"), "hello");
-        assert_eq!(Lang::Es.pick("hola", "hello"), "hola");
-        assert_eq!(
-            Lang::En.detail("3MF: no es un ZIP valido"),
-            "3MF: not a valid ZIP file"
-        );
-        assert_eq!(Lang::En.detail("otro error raro"), "otro error raro");
+        assert_eq!(o.refine.reduction, crate::tubes::Reduction::None);
     }
 
     #[test]

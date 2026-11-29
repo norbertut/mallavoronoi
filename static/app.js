@@ -11,6 +11,17 @@
   const result = $("result"), download = $("download"), help = $("viewerhelp");
   const VALID = ["stl", "3mf", "obj", "ply", "off"];
 
+  // Motor: "server" (aplicacion de escritorio, servidor local) o "wasm"
+  // (version web: WebAssembly en el navegador). Lo fija la etiqueta
+  // <meta name="mv-backend"> de index.html (web/build.sh pone "wasm").
+  const BACKEND = (document.querySelector('meta[name="mv-backend"]') || {}).content || "server";
+  const IS_WEB = BACKEND === "wasm";
+  if (IS_WEB) {
+    document.documentElement.classList.add("web-version");
+    const full = document.querySelector('#selectFileSize option[value="full"]');
+    if (full) full.remove(); // sin reducir: demasiada memoria para el navegador
+  }
+
   let viewer = null;
   try { viewer = createViewer($("viewer")); } catch (e) { console.error(e); }
 
@@ -85,7 +96,51 @@
     button.textContent = t(isBusy ? "btn_busy" : "btn_generate");
   });
 
+  // --- Motores ---
+  async function processServer(file) {
+    const body = new FormData(form);
+    body.append("lang", I18N.lang);
+    const resp = await fetch("/process", { method: "POST", body });
+    const data = await resp.json().catch(() => ({ error: t("err_unexpected") }));
+    if (!resp.ok || data.error) throw new Error(data.error || t("err_process"));
+    let preview = null;
+    if (viewer) {
+      const prev = await fetch("/preview/" + data.id + "?lang=" + I18N.lang);
+      if (!prev.ok) throw new Error(t("err_preview"));
+      preview = await prev.arrayBuffer();
+    }
+    return { data, preview, url: "/download/" + data.id };
+  }
+
+  let worker = null;
+  let lastBlobUrl = null;
+  function processWasm(file) {
+    return new Promise((resolve, reject) => {
+      if (!worker) worker = new Worker("/static/worker.js");
+      const fd = new FormData(form);
+      const opts = new URLSearchParams();
+      for (const k of ["holes", "thick", "finish", "fileSize", "outFormat"]) opts.set(k, fd.get(k) || "");
+      opts.set("lang", I18N.lang);
+      opts.set("ext", file.name.split(".").pop().toLowerCase());
+      opts.set("name", file.name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_-]/g, "_") || "modelo");
+      const fail = (msg, crash) => {
+        if (crash && worker) { worker.terminate(); worker = null; }
+        reject(new Error(crash ? t("err_wasm_crash") : msg));
+      };
+      worker.onmessage = ev => {
+        const m = ev.data;
+        if (!m.ok) { fail(m.error, m.crash); return; }
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = URL.createObjectURL(new Blob([m.file], { type: "application/octet-stream" }));
+        resolve({ data: JSON.parse(m.json), preview: m.preview, url: lastBlobUrl });
+      };
+      worker.onerror = () => fail("", true);
+      file.arrayBuffer().then(buf => worker.postMessage({ file: buf, opts: opts.toString() }, [buf]), reject);
+    });
+  }
+
   let timer = null;
+  let t0 = Date.now();
   function busy(on) {
     isBusy = on;
     button.disabled = on;
@@ -96,7 +151,7 @@
       show(result, false);
       show(help, false);
       if (viewer) viewer.clear();
-      const t0 = Date.now();
+      t0 = Date.now();
       elapsed.textContent = "0 s";
       timer = setInterval(() => { elapsed.textContent = Math.round((Date.now() - t0) / 1000) + " s"; }, 500);
     } else {
@@ -110,16 +165,13 @@
     setError(null);
     busy(true);
     try {
-      const body = new FormData(form);
-      body.append("lang", I18N.lang);
-      const resp = await fetch("/process", { method: "POST", body });
-      const data = await resp.json().catch(() => ({ error: t("err_unexpected") }));
-      if (!resp.ok || data.error) throw new Error(data.error || t("err_process"));
+      const r = await (IS_WEB ? processWasm(input.files[0]) : processServer(input.files[0]));
+      const data = r.data;
+      // En la version web el motor no mide el tiempo: lo mide la pagina.
+      if (!data.seconds) data.seconds = (Date.now() - t0) / 1000;
 
-      if (viewer) {
-        const prev = await fetch("/preview/" + data.id + "?lang=" + I18N.lang);
-        if (!prev.ok) throw new Error(t("err_preview"));
-        viewer.load(await prev.arrayBuffer());
+      if (viewer && r.preview) {
+        viewer.load(r.preview);
         show(help, true);
       } else {
         ovEmpty.querySelector(".big").dataset.i18n = "nowebgl_big";
@@ -130,13 +182,13 @@
       }
 
       last = data;
-      download.href = "/download/" + data.id;
+      download.href = r.url;
       download.setAttribute("download", data.filename);
       renderResult();
       show(result, true);
     } catch (err) {
       // fetch lanza TypeError cuando no hay servidor (programa cerrado).
-      setError(err instanceof TypeError ? { key: "err_connection" } : err.message);
+      setError(!IS_WEB && err instanceof TypeError ? { key: "err_connection" } : err.message);
       show(ovEmpty, true);
     } finally {
       busy(false);

@@ -73,6 +73,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mallavoronoi-wasm"
+version = "0.1.1"
+dependencies = [
+ "mallavoronoi",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

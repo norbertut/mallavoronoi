@@ -86,6 +86,7 @@ You need [Rust](https://rustup.rs); `rust-toolchain.toml` pins the version.
 cargo build --release              # executable in target/release/
 cargo test --release               # tests
 cargo test --release -- --ignored  # calibration (slow)
+bash web/build.sh                  # web version (WebAssembly) in web/dist
 ```
 
 ## License
