@@ -125,6 +125,33 @@ y se salta si no esta.
 - **macOS**: sin firma de Apple sale el aviso de "desarrollador no
   identificado"; se abre con clic derecho > Abrir.
 
+## Compilacion automatica y releases
+
+`.github/workflows/compilar.yml`:
+
+- En cada push a `main` y en cada pull request: formato, clippy (sin avisos),
+  tests y calibracion en Linux, y compilacion de los tres sistemas (los
+  ejecutables quedan como artefactos de la ejecucion durante 14 dias).
+- Al subir una etiqueta `vX.Y.Z`: ademas crea la release con
+  `mallavoronoi-windows-x64.exe`, `mallavoronoi-macos.zip` (binario universal
+  Intel + Apple Silicon) y `mallavoronoi-linux-x64.tar.gz` (estatico, musl).
+  Las notas salen de `.github/notas-release.md`.
+- Enlaces fijos a la ultima version (para la web):
+  `https://github.com/norbertut/mallavoronoi/releases/latest/download/<fichero>`.
+
+Publicar una version:
+
+```bash
+# 1. Subir la version en Cargo.toml (p. ej. 0.2.0) y hacer commit + push a main
+# 2. Esperar a que el flujo de main termine en verde (pestana Actions)
+git tag v0.2.0
+git push origin v0.2.0      # la etiqueta debe coincidir con Cargo.toml
+```
+
+Los ejecutables no estan firmados: Windows muestra SmartScreen la primera vez y
+macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
+(Apple Developer ~99 EUR/ano; firma de codigo Windows, aparte).
+
 ## Hoja de ruta
 
 - [ ] **Releases**: GitHub Actions compila Windows, Linux y macOS (Intel y

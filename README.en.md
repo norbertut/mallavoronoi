@@ -12,6 +12,18 @@ your files never leave it.
 
 A tool by [Norbert Rovira](https://norbertrovira.com).
 
+## Download
+
+Latest version (nothing to install):
+
+- [Windows (64-bit)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-windows-x64.exe)
+- [macOS (Intel and Apple Silicon)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-macos.zip)
+- [Linux (64-bit)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-linux-x64.tar.gz)
+
+They are not signed, so the first time Windows may warn you ("More info > Run
+anyway") and on macOS you need to open it with right-click > Open.
+All versions: [Releases](https://github.com/norbertut/mallavoronoi/releases).
+
 ## Usage
 
 ### App (the usual way)

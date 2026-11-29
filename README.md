@@ -12,6 +12,18 @@ archivos no salen de el.
 
 Una herramienta de [Norbert Rovira](https://norbertrovira.com).
 
+## Descarga
+
+Ultima version (sin instalar nada):
+
+- [Windows (64 bits)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-windows-x64.exe)
+- [macOS (Intel y Apple Silicon)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-macos.zip)
+- [Linux (64 bits)](https://github.com/norbertut/mallavoronoi/releases/latest/download/mallavoronoi-linux-x64.tar.gz)
+
+Como no estan firmados, la primera vez Windows puede avisar ("Mas informacion >
+Ejecutar de todas formas") y en macOS hay que abrirlo con clic derecho > Abrir.
+Todas las versiones: [Releases](https://github.com/norbertut/mallavoronoi/releases).
+
 ## Uso
 
 ### Aplicacion (lo normal)
