@@ -46,6 +46,14 @@
     $("st-faces").textContent = I18N.num(d.faces / 1e6, 1) + " M";
     $("st-time").textContent = I18N.num(d.seconds, 1) + " s";
     download.textContent = t("download", { file: d.filename, mb: I18N.num(d.bytes / 1e6, 0) });
+    // Aviso de piezas: solo si hay varias o alguna se ha dejado sin tocar.
+    const pieces = d.pieces || 1, untouched = d.untouched || 0;
+    const note = [];
+    if (pieces > 1) note.push(t("pieces_n", { n: pieces - untouched }));
+    if (untouched === 1) note.push(t("untouched_1"));
+    if (untouched > 1) note.push(t("untouched_n", { u: untouched }));
+    $("st-note").textContent = note.join(" ");
+    show($("st-note"), note.length > 0);
   }
 
   function setFile(f) {

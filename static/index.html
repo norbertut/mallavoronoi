@@ -170,7 +170,8 @@ a:hover { color: var(--nr-graphite); }
 .stat { border-top: 3px solid var(--nr-orange); padding-top: 8px; min-width: 0; }
 .stat-value { font-family: var(--nr-font-brand); font-weight: 600; color: var(--nr-orange); font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Medidas tecnicas en mono (guia de estilo; Orbitron no tiene el signo x). */
-.stat-value.mono { font-family: var(--nr-font-mono); font-size: 1.05rem; line-height: 1.6rem; }
+.stat-value.mono { font-family: var(--nr-font-mono); font-size: 1.05rem; line-height: 1.6rem; white-space: normal; overflow: visible; }
+.result-note { font-family: var(--nr-font-mono); font-size: .8rem; color: var(--nr-light); margin: -4px 0 16px; line-height: 1.5; }
 .stat-label { font-family: var(--nr-font-mono); font-size: .72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--nr-grey); }
 
 /* Banda informativa */
@@ -302,6 +303,7 @@ a:hover { color: var(--nr-graphite); }
           <div class="stat"><div class="stat-value" id="st-faces">–</div><div class="stat-label" data-i18n="stat_faces">Caras</div></div>
           <div class="stat"><div class="stat-value" id="st-time">–</div><div class="stat-label" data-i18n="stat_time">Tiempo</div></div>
         </div>
+        <div class="result-note hidden" id="st-note"></div>
         <a class="btn btn-block" id="download" href="#" download>Descargar</a>
       </div>
     </div>
