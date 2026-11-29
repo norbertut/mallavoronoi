@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MallaVoronoi: convierte tus piezas 3D en una malla Voronoi lista para imprimir. Todo se procesa en tu ordenador.">
+<title>MallaVoronoi · Norbert Rovira</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<!-- Fuentes de la marca (SIL OFL). Sin internet se usan las del sistema. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600&family=Anton&family=Barlow+Semi+Condensed:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --nr-orange: #FF914D;
+  --nr-orange-deep: #E0601A;
+  --nr-orange-link: #C24E10;
+  --nr-graphite: #131418;
+  --nr-white: #FFFFFF;
+  --nr-steel: #576067;
+  --nr-paper: #F4F2EE;
+  --nr-grey: #A9AFB5;
+  --nr-light: #E4E6E8;
+  --nr-ink-2: #2A2C30;
+  --nr-ink-3: #4A4F56;
+  --nr-line: #E6E3DD;
+  --nr-panel-line: #2A2D33;
+  --nr-font-brand: "Orbitron", "Segoe UI", sans-serif;
+  --nr-font-text: "Barlow Semi Condensed", "Segoe UI", Arial, sans-serif;
+  --nr-font-mono: "JetBrains Mono", Consolas, monospace;
+  --nr-radius-btn: 4px;
+  --nr-radius-card: 6px;
+  --nr-maxw: 1160px;
+  --nr-grid-dark: linear-gradient(rgba(255,145,77,.16) 1px, transparent 1px),
+                  linear-gradient(90deg, rgba(255,145,77,.16) 1px, transparent 1px),
+                  linear-gradient(rgba(255,145,77,.06) 1px, transparent 1px),
+                  linear-gradient(90deg, rgba(255,145,77,.06) 1px, transparent 1px);
+  --nr-grid-dark-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+  --nr-grid-paper: linear-gradient(rgba(19,20,24,.06) 1px, transparent 1px),
+                   linear-gradient(90deg, rgba(19,20,24,.06) 1px, transparent 1px);
+  --nr-grid-paper-size: 40px 40px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--nr-white);
+  color: var(--nr-graphite);
+  font-family: var(--nr-font-text);
+  font-size: 18px;
+  line-height: 1.45;
+}
+a { color: var(--nr-orange-link); }
+a:hover { color: var(--nr-graphite); }
+.wrap { max-width: var(--nr-maxw); margin: 0 auto; padding: 0 24px; }
+.eyebrow {
+  font-family: var(--nr-font-mono);
+  font-size: .85rem;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.nowrap { white-space: nowrap; }
+
+/* Cabecera */
+.site-header { background: var(--nr-graphite); border-bottom: 1px solid var(--nr-panel-line); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--nr-white); text-decoration: none; }
+.brand:hover { color: var(--nr-white); }
+.brand-nr { font-family: var(--nr-font-brand); font-weight: 600; font-size: 1.5rem; color: var(--nr-orange); letter-spacing: 1px; }
+.brand-name { font-weight: 600; font-size: 1.1rem; }
+.site-header nav a { color: var(--nr-light); text-decoration: none; font-weight: 600; }
+.site-header nav a:hover { color: var(--nr-orange); }
+
+/* Hero */
+.hero {
+  background-color: var(--nr-graphite);
+  background-image: var(--nr-grid-dark);
+  background-size: var(--nr-grid-dark-size);
+  color: var(--nr-white);
+}
+.hero .wrap { padding-top: 64px; padding-bottom: 72px; }
+.hero .eyebrow { color: var(--nr-orange); }
+.hero h1 { font-weight: 700; font-size: 3.4rem; line-height: 1.02; margin: 16px 0 18px; max-width: 820px; }
+.hero p { color: #C9CDD1; font-size: 1.2rem; max-width: 720px; margin: 0; }
+@media (max-width: 640px) { .hero h1 { font-size: 2.4rem; } .hero .wrap { padding-top: 40px; padding-bottom: 48px; } }
+
+/* Herramienta */
+.tool .wrap { padding-top: 56px; padding-bottom: 72px; display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 32px; align-items: start; }
+@media (max-width: 900px) { .tool .wrap { grid-template-columns: 1fr; } }
+.card { background: var(--nr-white); border: 1px solid #E0DCD4; border-radius: var(--nr-radius-card); padding: 28px; }
+.step { margin-bottom: 26px; }
+.step:last-child { margin-bottom: 0; }
+.step-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.step-num { font-family: var(--nr-font-mono); font-weight: 600; color: var(--nr-orange-link); }
+.step h3 { margin: 0; font-size: 1.35rem; font-weight: 700; }
+
+.drop {
+  display: block; border: 2px dashed #CFC9BF; border-radius: var(--nr-radius-card);
+  background: var(--nr-paper); padding: 22px 18px; text-align: center; cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.drop:hover, .drop.over { border-color: var(--nr-orange-deep); background: #FBEFE6; }
+.drop input { display: none; }
+.drop-main { font-weight: 700; }
+.drop-file { font-family: var(--nr-font-mono); font-size: .85rem; color: var(--nr-ink-3); margin-top: 6px; word-break: break-all; }
+.drop.has-file .drop-file { color: var(--nr-orange-link); }
+
+.field { margin-bottom: 14px; }
+.field:last-child { margin-bottom: 0; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; color: var(--nr-ink-2); }
+.field select {
+  width: 100%; font: inherit; font-size: 1rem; padding: 9px 10px; color: var(--nr-graphite);
+  border: 1px solid #D6D1C8; border-radius: var(--nr-radius-btn); background: var(--nr-white);
+}
+.field select:focus { outline: 2px solid var(--nr-orange); outline-offset: 1px; }
+.hint { font-size: .9rem; color: var(--nr-ink-3); margin-top: 3px; }
+
+.btn {
+  display: inline-block; background: var(--nr-orange); color: var(--nr-graphite); font-family: var(--nr-font-text);
+  font-weight: 700; font-size: 1.1rem; border: none; border-radius: var(--nr-radius-btn);
+  padding: 16px 28px; cursor: pointer; text-decoration: none; text-align: center;
+}
+.btn:hover { background: #FFA164; color: var(--nr-graphite); }
+.btn:disabled { opacity: .55; cursor: wait; }
+.btn-block { width: 100%; }
+
+.msg-error {
+  margin-top: 16px; background: var(--nr-paper); border-left: 4px solid var(--nr-orange-link);
+  padding: 12px 14px; color: var(--nr-ink-2); border-radius: 0 var(--nr-radius-btn) var(--nr-radius-btn) 0;
+}
+
+/* Vista previa */
+.viewer-panel {
+  background-color: var(--nr-graphite);
+  background-image: var(--nr-grid-dark);
+  background-size: var(--nr-grid-dark-size);
+  border: 1px solid var(--nr-panel-line);
+  border-top: 4px solid var(--nr-orange);
+  border-radius: var(--nr-radius-btn);
+  color: var(--nr-white);
+  overflow: hidden;
+}
+.viewer-top { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; align-items: center; padding: 16px 20px 0; }
+.viewer-top .eyebrow { color: var(--nr-orange); white-space: nowrap; }
+.viewer-help { font-family: var(--nr-font-mono); font-size: .75rem; color: var(--nr-grey); }
+.viewer-stage { position: relative; height: 480px; }
+@media (max-width: 640px) { .viewer-stage { height: 340px; } }
+.viewer-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.viewer-stage canvas:active { cursor: grabbing; }
+.viewer-overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; padding: 24px; color: var(--nr-light);
+}
+.viewer-overlay .big { font-weight: 700; font-size: 1.4rem; color: var(--nr-white); margin: 14px 0 6px; }
+.spinner {
+  width: 48px; height: 48px; border: 4px solid rgba(255,145,77,.25); border-top-color: var(--nr-orange);
+  border-radius: 50%; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.elapsed { font-family: var(--nr-font-mono); color: var(--nr-grey); font-size: .85rem; }
+.hidden { display: none !important; }
+
+.result { border-top: 1px solid var(--nr-panel-line); padding: 18px 20px 20px; background: rgba(19,20,24,.94); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stat { border-top: 3px solid var(--nr-orange); padding-top: 8px; min-width: 0; }
+.stat-value { font-family: var(--nr-font-brand); font-weight: 600; color: var(--nr-orange); font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Medidas tecnicas en mono (guia de estilo; Orbitron no tiene el signo x). */
+.stat-value.mono { font-family: var(--nr-font-mono); font-size: 1.05rem; line-height: 1.6rem; }
+.stat-label { font-family: var(--nr-font-mono); font-size: .72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--nr-grey); }
+
+/* Banda informativa */
+.info { background-color: var(--nr-paper); background-image: var(--nr-grid-paper); background-size: var(--nr-grid-paper-size); }
+.info .wrap { padding-top: 56px; padding-bottom: 64px; }
+.info .eyebrow { color: var(--nr-orange-link); margin-bottom: 18px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.cards .card h3 { margin: 8px 0 6px; font-size: 1.4rem; }
+.cards .card p { margin: 0; color: var(--nr-ink-2); }
+
+/* Pie */
+.site-footer { background: var(--nr-graphite); color: var(--nr-grey); }
+.site-footer .wrap { padding-top: 28px; padding-bottom: 28px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.site-footer a { color: var(--nr-light); text-decoration: none; }
+.site-footer a:hover { color: var(--nr-orange); }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <span class="brand-nr">NR</span>
+      <span class="brand-name">Norbert Rovira</span>
+    </a>
+    <nav><a href="https://norbertrovira.com" target="_blank" rel="noopener">norbertrovira.com</a></nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow">MallaVoronoi · Herramienta para impresión 3D</div>
+    <h1>Convierte tu pieza en una malla Voronoi</h1>
+    <p>Sube tu modelo, elige cuántos agujeros y qué grosor, previsualiza el resultado y descarga una malla cerrada, lista para imprimir. Todo se procesa en tu ordenador.</p>
+  </div>
+</section>
+
+<section class="tool">
+  <div class="wrap">
+    <form id="appform" class="card" novalidate>
+      <div class="step">
+        <div class="step-head"><span class="step-num">01</span><h3>Sube tu modelo</h3></div>
+        <label class="drop" id="drop">
+          <input type="file" name="userfile" id="fileupfield" accept=".stl,.3mf,.obj,.ply,.off">
+          <div class="drop-main">Arrastra aquí tu archivo o haz clic para elegirlo</div>
+          <div class="drop-file" id="dropfile">STL, 3MF, OBJ, PLY u OFF</div>
+        </label>
+      </div>
+
+      <div class="step">
+        <div class="step-head"><span class="step-num">02</span><h3>Ajusta</h3></div>
+        <div class="field">
+          <label for="selectHoles">Número de agujeros</label>
+          <select name="holes" id="selectHoles">
+            <option value="less">Menos agujeros</option>
+            <option value="standard" selected>Estándar</option>
+            <option value="more">Más agujeros</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="selectThick">Grosor de los tubos</label>
+          <select name="thick" id="selectThick">
+            <option value="thin">Fino</option>
+            <option value="standard" selected>Estándar</option>
+            <option value="thick">Grueso</option>
+          </select>
+          <div class="hint">Estándar: unos 1 mm en una pieza de 5 cm.</div>
+        </div>
+        <div class="field">
+          <label for="selectFinish">Acabado</label>
+          <select name="finish" id="selectFinish">
+            <option value="organic" selected>Orgánico</option>
+            <option value="soft">Suave</option>
+            <option value="exact">Geométrico</option>
+          </select>
+          <div class="hint">Orgánico redondea uniones y codos; geométrico deja los tubos rectos.</div>
+        </div>
+        <div class="field">
+          <label for="selectFileSize">Tamaño del archivo</label>
+          <select name="fileSize" id="selectFileSize">
+            <option value="small">Pequeño (1 millón de caras)</option>
+            <option value="normal" selected>Normal (2 millones de caras)</option>
+            <option value="large">Grande (4 millones de caras)</option>
+            <option value="full">Sin reducir</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="selectOutFormat">Formato de salida</label>
+          <select name="outFormat" id="selectOutFormat">
+            <option value="stl" selected>STL</option>
+            <option value="3mf">3MF (comprimido, unas 4 veces más pequeño)</option>
+            <option value="ply">PLY (la mitad de tamaño)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-head"><span class="step-num">03</span><h3>Genera y previsualiza</h3></div>
+        <button type="submit" class="btn btn-block" id="fbut">Generar malla Voronoi</button>
+        <div id="error" class="msg-error hidden"></div>
+      </div>
+    </form>
+
+    <div class="viewer-panel">
+      <div class="viewer-top">
+        <span class="eyebrow">Vista previa</span>
+        <span class="viewer-help hidden" id="viewerhelp">Arrastra para girar · rueda para acercar · doble clic para centrar</span>
+      </div>
+      <div class="viewer-stage">
+        <canvas id="viewer"></canvas>
+        <div class="viewer-overlay" id="ov-empty">
+          <div class="big">Aquí verás el resultado</div>
+          <div>Podrás girarlo y revisarlo antes de descargarlo.</div>
+        </div>
+        <div class="viewer-overlay hidden" id="ov-busy">
+          <div class="spinner"></div>
+          <div class="big">Generando la malla…</div>
+          <div>Suele tardar entre 5 y 20 segundos.</div>
+          <div class="elapsed" id="elapsed">0 s</div>
+        </div>
+      </div>
+      <div class="result hidden" id="result">
+        <div class="stats">
+          <div class="stat"><div class="stat-value mono" id="st-size">–</div><div class="stat-label">Medidas</div></div>
+          <div class="stat"><div class="stat-value" id="st-tube">–</div><div class="stat-label">Grosor del tubo</div></div>
+          <div class="stat"><div class="stat-value" id="st-faces">–</div><div class="stat-label">Caras</div></div>
+          <div class="stat"><div class="stat-value" id="st-time">–</div><div class="stat-label">Tiempo</div></div>
+        </div>
+        <a class="btn btn-block" id="download" href="#" download>Descargar</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="info">
+  <div class="wrap">
+    <div class="eyebrow">Cómo funciona</div>
+    <div class="cards">
+      <div class="card">
+        <div class="step-num">01</div>
+        <h3>Tu modelo, tu formato</h3>
+        <p>Acepta STL, 3MF (de Fusion, Bambu Studio, PrusaSlicer o Cura), OBJ, PLY y OFF.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">02</div>
+        <h3>Malla lista para imprimir</h3>
+        <p>El resultado es una sola pieza cerrada, con los agujeros repartidos de forma uniforme y uniones redondeadas.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">03</div>
+        <h3>Sin subir nada a internet</h3>
+        <p>Todo se calcula en tu ordenador. Tus archivos no salen de él.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <a class="brand" href="https://norbertrovira.com" target="_blank" rel="noopener">
+      <span class="brand-nr">NR</span>
+      <span class="brand-name">MallaVoronoi · Norbert Rovira</span>
+    </a>
+    <span>Herramienta local para impresión 3D</span>
+  </div>
+</footer>
+
+<script src="/static/viewer.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

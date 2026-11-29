@@ -1,0 +1,355 @@
+//! Malla triangular indexada y operaciones basicas: area, volumen, aristas
+//! unicas, centros de triangulo, soldado de vertices duplicados, subdivision
+//! 1->4 y limpieza de piezas sueltas.
+
+use std::collections::HashMap;
+
+pub type Vec3 = [f64; 3];
+
+#[derive(Debug, Clone, Default)]
+pub struct Mesh {
+    pub vertices: Vec<Vec3>,
+    pub faces: Vec<[u32; 3]>,
+}
+
+#[inline]
+pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+#[inline]
+pub fn add(a: Vec3, b: Vec3) -> Vec3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+#[inline]
+pub fn scale(a: Vec3, s: f64) -> Vec3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+#[inline]
+pub fn dot(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+#[inline]
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+#[inline]
+pub fn norm(a: Vec3) -> f64 {
+    dot(a, a).sqrt()
+}
+#[inline]
+pub fn dist(a: Vec3, b: Vec3) -> f64 {
+    norm(sub(a, b))
+}
+
+impl Mesh {
+    pub fn new(vertices: Vec<Vec3>, faces: Vec<[u32; 3]>) -> Self {
+        Mesh { vertices, faces }
+    }
+
+    /// Construye una malla a partir de una "sopa" de triangulos (STL):
+    /// suelda vertices identicos y descarta caras degeneradas.
+    pub fn from_triangle_soup(tris: &[[Vec3; 3]]) -> Self {
+        let mut m = Mesh::default();
+        let mut index: HashMap<[u64; 3], u32> = HashMap::with_capacity(tris.len() / 2 + 1);
+        m.faces.reserve(tris.len());
+        for t in tris {
+            let mut f = [0u32; 3];
+            for (k, p) in t.iter().enumerate() {
+                let key = vertex_key(*p);
+                f[k] = *index.entry(key).or_insert_with(|| {
+                    m.vertices.push(*p);
+                    (m.vertices.len() - 1) as u32
+                });
+            }
+            m.faces.push(f);
+        }
+        m.remove_degenerate_faces();
+        m
+    }
+
+    /// Suelda vertices con coordenadas identicas
+    /// y quita caras degeneradas. Necesario para PLY/OBJ con vertices repetidos.
+    pub fn weld(&mut self) {
+        let mut index: HashMap<[u64; 3], u32> = HashMap::with_capacity(self.vertices.len());
+        let mut remap = vec![0u32; self.vertices.len()];
+        let mut verts = Vec::with_capacity(self.vertices.len());
+        for (i, p) in self.vertices.iter().enumerate() {
+            remap[i] = *index.entry(vertex_key(*p)).or_insert_with(|| {
+                verts.push(*p);
+                (verts.len() - 1) as u32
+            });
+        }
+        self.vertices = verts;
+        for f in &mut self.faces {
+            for v in f.iter_mut() {
+                *v = remap[*v as usize];
+            }
+        }
+        self.remove_degenerate_faces();
+    }
+
+    /// Quita caras con indices repetidos o area nula.
+    pub fn remove_degenerate_faces(&mut self) {
+        let verts = &self.vertices;
+        self.faces.retain(|f| {
+            if f[0] == f[1] || f[1] == f[2] || f[0] == f[2] {
+                return false;
+            }
+            let [a, b, c] = f.map(|i| verts[i as usize]);
+            norm(cross(sub(b, a), sub(c, a))) > 0.0
+        });
+    }
+
+    pub fn triangle(&self, f: usize) -> [Vec3; 3] {
+        self.faces[f].map(|i| self.vertices[i as usize])
+    }
+
+    pub fn face_area(&self, f: usize) -> f64 {
+        let [a, b, c] = self.triangle(f);
+        0.5 * norm(cross(sub(b, a), sub(c, a)))
+    }
+
+    pub fn area(&self) -> f64 {
+        (0..self.faces.len()).map(|f| self.face_area(f)).sum()
+    }
+
+    pub fn triangle_center(&self, f: usize) -> Vec3 {
+        let [a, b, c] = self.triangle(f);
+        scale(add(add(a, b), c), 1.0 / 3.0)
+    }
+
+    /// Aristas unicas (i < j), ordenadas.
+    pub fn edges_unique(&self) -> Vec<[u32; 2]> {
+        use rayon::prelude::*;
+        let mut e: Vec<[u32; 2]> = self
+            .faces
+            .par_iter()
+            .flat_map_iter(|f| {
+                (0..3).map(move |k| {
+                    let (a, b) = (f[k], f[(k + 1) % 3]);
+                    if a < b { [a, b] } else { [b, a] }
+                })
+            })
+            .collect();
+        e.par_sort_unstable();
+        e.dedup();
+        e
+    }
+
+    pub fn mean_edge_length(&self) -> f64 {
+        let e = self.edges_unique();
+        if e.is_empty() {
+            return 0.0;
+        }
+        let total: f64 = e
+            .iter()
+            .map(|[a, b]| dist(self.vertices[*a as usize], self.vertices[*b as usize]))
+            .sum();
+        total / e.len() as f64
+    }
+
+    /// Caja envolvente (min, max).
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in &self.vertices {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        (lo, hi)
+    }
+
+    /// Cerrada (cada arista compartida por exactamente 2 caras) y con
+    /// orientacion consistente (cada arista dirigida aparece una sola vez).
+    pub fn is_watertight(&self) -> bool {
+        let mut directed: HashMap<(u32, u32), u32> = HashMap::with_capacity(self.faces.len() * 3);
+        for f in &self.faces {
+            for k in 0..3 {
+                *directed.entry((f[k], f[(k + 1) % 3])).or_insert(0) += 1;
+            }
+        }
+        directed
+            .iter()
+            .all(|(&(a, b), &n)| n == 1 && directed.get(&(b, a)) == Some(&1))
+    }
+
+    /// Volumen con signo (teorema de la divergencia). Positivo si las normales
+    /// apuntan hacia fuera. Solo tiene sentido en mallas cerradas.
+    pub fn volume(&self) -> f64 {
+        (0..self.faces.len())
+            .map(|f| {
+                let [a, b, c] = self.triangle(f);
+                dot(a, cross(b, c)) / 6.0
+            })
+            .sum()
+    }
+
+    /// Subdivision 1->4 por puntos medios de arista.
+    pub fn subdivide(&self) -> Mesh {
+        let mut verts = self.vertices.clone();
+        let mut mid: HashMap<(u32, u32), u32> = HashMap::with_capacity(self.faces.len() * 3 / 2);
+        let mut midpoint = |a: u32, b: u32, verts: &mut Vec<Vec3>| -> u32 {
+            let key = if a < b { (a, b) } else { (b, a) };
+            *mid.entry(key).or_insert_with(|| {
+                let p = scale(add(verts[a as usize], verts[b as usize]), 0.5);
+                verts.push(p);
+                (verts.len() - 1) as u32
+            })
+        };
+        let mut faces = Vec::with_capacity(self.faces.len() * 4);
+        for &[a, b, c] in &self.faces {
+            let ab = midpoint(a, b, &mut verts);
+            let bc = midpoint(b, c, &mut verts);
+            let ca = midpoint(c, a, &mut verts);
+            faces.push([a, ab, ca]);
+            faces.push([ab, b, bc]);
+            faces.push([ca, bc, c]);
+            faces.push([ab, bc, ca]);
+        }
+        Mesh::new(verts, faces)
+    }
+}
+
+impl Mesh {
+    /// Se queda con la pieza conexa con mas caras y quita vertices sin usar.
+    /// Devuelve cuantas piezas se han quitado.
+    pub fn keep_largest_component(&mut self) -> usize {
+        let n = self.vertices.len();
+        let mut parent: Vec<u32> = (0..n as u32).collect();
+        fn find(p: &mut [u32], mut x: u32) -> u32 {
+            while p[x as usize] != x {
+                p[x as usize] = p[p[x as usize] as usize];
+                x = p[x as usize];
+            }
+            x
+        }
+        for f in &self.faces {
+            let a = find(&mut parent, f[0]);
+            for &v in &f[1..] {
+                let b = find(&mut parent, v);
+                if a != b {
+                    parent[b as usize] = a;
+                }
+            }
+        }
+        let mut count: HashMap<u32, usize> = HashMap::new();
+        let roots: Vec<u32> = self.faces.iter().map(|f| find(&mut parent, f[0])).collect();
+        for &r in &roots {
+            *count.entry(r).or_insert(0) += 1;
+        }
+        let Some((&best, _)) = count
+            .iter()
+            .max_by_key(|&(r, c)| (*c, std::cmp::Reverse(*r)))
+        else {
+            return 0;
+        };
+        let removed = count.len() - 1;
+        let mut i = 0;
+        self.faces.retain(|_| {
+            i += 1;
+            roots[i - 1] == best
+        });
+        self.remove_unused_vertices();
+        removed
+    }
+
+    /// Quita vertices que no usa ninguna cara y reindexa.
+    pub fn remove_unused_vertices(&mut self) {
+        let mut remap = vec![u32::MAX; self.vertices.len()];
+        let mut verts = Vec::new();
+        for f in &mut self.faces {
+            for v in f.iter_mut() {
+                if remap[*v as usize] == u32::MAX {
+                    remap[*v as usize] = verts.len() as u32;
+                    verts.push(self.vertices[*v as usize]);
+                }
+                *v = remap[*v as usize];
+            }
+        }
+        self.vertices = verts;
+    }
+}
+
+/// Clave exacta de un vertice (bits de f64; -0.0 normalizado a 0.0).
+fn vertex_key(p: Vec3) -> [u64; 3] {
+    p.map(|x| (if x == 0.0 { 0.0 } else { x }).to_bits())
+}
+
+/// Subdivide solo si la malla es demasiado gruesa para el Voronoi
+/// (port de `ensure_resolution`): arista media objetivo = cell_side / 6.
+pub fn ensure_resolution(mesh: Mesh, num_seeds: usize, max_faces: usize) -> Mesh {
+    let cell_side = (mesh.area() / num_seeds.max(1) as f64).sqrt();
+    let target_edge = cell_side / 6.0;
+    let mut mesh = mesh;
+    let mut avg_edge = mesh.mean_edge_length();
+    while avg_edge > target_edge && mesh.faces.len() * 4 <= max_faces {
+        mesh = mesh.subdivide();
+        avg_edge = mesh.mean_edge_length();
+    }
+    mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tetraedro con normales hacia fuera.
+    pub fn tetra() -> Mesh {
+        Mesh::new(
+            vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+            vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        )
+    }
+
+    #[test]
+    fn tetra_basics() {
+        let m = tetra();
+        assert!(m.is_watertight());
+        assert!((m.volume() - 1.0 / 6.0).abs() < 1e-12);
+        assert_eq!(m.edges_unique().len(), 6);
+    }
+
+    #[test]
+    fn subdivide_preserves_area_and_closure() {
+        let m = tetra();
+        let s = m.subdivide();
+        assert_eq!(s.faces.len(), 16);
+        assert_eq!(s.vertices.len(), 4 + 6);
+        assert!((s.area() - m.area()).abs() < 1e-12);
+        assert!((s.volume() - m.volume()).abs() < 1e-12);
+        assert!(s.is_watertight());
+    }
+
+    #[test]
+    fn soup_is_welded() {
+        let m = tetra();
+        let soup: Vec<[Vec3; 3]> = (0..m.faces.len()).map(|f| m.triangle(f)).collect();
+        let w = Mesh::from_triangle_soup(&soup);
+        assert_eq!(w.vertices.len(), 4);
+        assert!(w.is_watertight());
+    }
+
+    #[test]
+    fn degenerate_faces_removed() {
+        let mut m = tetra();
+        m.faces.push([0, 0, 1]);
+        m.vertices.push([2., 0., 0.]); // colineal con 0 y 1
+        m.faces.push([0, 1, 4]);
+        m.remove_degenerate_faces();
+        assert_eq!(m.faces.len(), 4);
+    }
+
+    #[test]
+    fn ensure_resolution_reaches_target() {
+        let m = ensure_resolution(tetra(), 430, 2_000_000);
+        let cell = (m.area() / 430.0).sqrt();
+        assert!(m.mean_edge_length() <= cell / 6.0);
+        assert!(m.is_watertight());
+    }
+}

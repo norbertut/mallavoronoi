@@ -1,0 +1,17 @@
+# Compilacion
+target/
+
+# Modelos: solo el de prueba va al repositorio
+*.stl
+*.3mf
+*.ply
+*.obj
+*.off
+!tests/fixtures/cilindro.stl
+
+# Configuracion local
+.claude/
+
+# Sistema
+.DS_Store
+Thumbs.db

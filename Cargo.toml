@@ -1,0 +1,15 @@
+[package]
+name = "mallavoronoi"
+version = "0.1.0"
+edition = "2024"
+description = "Convierte piezas 3D en mallas Voronoi imprimibles (app web local y CLI)"
+authors = ["Norbert Rovira"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/norbertut/mallavoronoi"
+homepage = "https://norbertrovira.com/MallaVoronoi"
+readme = "README.md"
+
+[dependencies]
+miniz_oxide = "0.8"
+rayon = "1"
+tiny_http = "0.12"
