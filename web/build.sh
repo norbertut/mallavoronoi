@@ -13,6 +13,7 @@ cargo build -p mallavoronoi-wasm --release --target wasm32-unknown-unknown
 rm -rf web/dist
 mkdir -p web/dist/static
 cp static/app.js static/i18n.js static/viewer.js static/worker.js static/favicon.svg web/dist/static/
+cp -r static/img web/dist/static/img
 cp target/wasm32-unknown-unknown/release/mallavoronoi_wasm.wasm web/dist/static/mallavoronoi.wasm
 sed 's|<meta name="mv-backend" content="server">|<meta name="mv-backend" content="wasm">|' \
   static/index.html > web/dist/index.html

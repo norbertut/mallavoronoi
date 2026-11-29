@@ -198,6 +198,17 @@ a:hover { color: var(--nr-graphite); }
 .result-note { font-family: var(--nr-font-mono); font-size: .8rem; color: var(--nr-light); margin: -4px 0 16px; line-height: 1.5; }
 .stat-label { font-family: var(--nr-font-mono); font-size: .72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--nr-grey); }
 
+/* Ejemplos */
+.examples .wrap { padding-top: 56px; padding-bottom: 64px; }
+.examples .eyebrow { color: var(--nr-orange-link); margin-bottom: 18px; }
+.examples-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+.example { margin: 0; background: var(--nr-graphite); border-radius: var(--nr-radius-card); overflow: hidden; }
+.example img { display: block; width: 100%; height: auto; }
+.example figcaption { padding: 14px 18px 16px; color: var(--nr-light); }
+.example .ex-name { font-weight: 700; color: var(--nr-white); font-size: 1.15rem; }
+.example .ex-meta, .example .ex-credit { font-family: var(--nr-font-mono); font-size: .75rem; color: var(--nr-grey); margin-top: 4px; }
+.example .ex-credit a { color: var(--nr-grey); }
+
 /* Banda informativa */
 .info { background-color: var(--nr-paper); background-image: var(--nr-grid-paper); background-size: var(--nr-grid-paper-size); }
 .info .wrap { padding-top: 56px; padding-bottom: 64px; }
@@ -350,6 +361,32 @@ a:hover { color: var(--nr-graphite); }
         <div class="result-note hidden" id="st-note"></div>
         <a class="btn btn-block" id="download" href="#" download>Descargar</a>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- Ejemplos: oculta (atributo hidden) hasta tener autor, enlace y licencia
+     de cada modelo. Rellenar los .ex-credit y quitar "hidden". -->
+<section class="examples" hidden>
+  <div class="wrap">
+    <div class="eyebrow" data-i18n="examples_title">Ejemplos</div>
+    <div class="examples-grid">
+      <figure class="example">
+        <img src="/static/img/ejemplo_pato.jpg" width="1600" height="800" loading="lazy" alt="Pato de goma, antes y después del efecto Voronoi">
+        <figcaption>
+          <div class="ex-name" data-i18n="ex_duck">Pato de goma</div>
+          <div class="ex-meta" data-i18n="ex_meta">Antes y después · opciones estándar</div>
+          <div class="ex-credit">Modelo: AUTOR · LICENCIA</div>
+        </figcaption>
+      </figure>
+      <figure class="example">
+        <img src="/static/img/ejemplo_bulldog.jpg" width="1600" height="800" loading="lazy" alt="Bulldog sentado, antes y después del efecto Voronoi">
+        <figcaption>
+          <div class="ex-name" data-i18n="ex_bulldog">Bulldog sentado</div>
+          <div class="ex-meta" data-i18n="ex_meta">Antes y después · opciones estándar</div>
+          <div class="ex-credit">Modelo: AUTOR · LICENCIA</div>
+        </figcaption>
+      </figure>
     </div>
   </div>
 </section>
