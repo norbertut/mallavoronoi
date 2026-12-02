@@ -1,6 +1,6 @@
 [package]
 name = "mallavoronoi"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 description = "Convierte piezas 3D en mallas Voronoi imprimibles (app web local y CLI)"
 authors = ["Norbert Rovira"]
