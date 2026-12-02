@@ -340,18 +340,130 @@ fn vertex_key(p: Vec3) -> [u64; 3] {
 ///    objetivo. Las mallas de CAD y de slicers mezclan triangulos diminutos
 ///    (detalles) con triangulos enormes (zonas planas): la arista media sale
 ///    pequena y sin este paso las zonas planas se quedaban con muy pocos
-///    vertices (tubos largos y rectos en vez de celdas).
+///    vertices (tubos largos y rectos en vez de celdas). Se parten primero
+///    las mas largas, por si se llega al tope de caras;
+/// 3. tras cada paso, giro de aristas en las zonas planas (ver
+///    `flip_coplanar_delaunay`) para no arrastrar triangulos aguja.
 pub fn ensure_resolution(mesh: Mesh, num_seeds: usize, max_faces: usize) -> Mesh {
     let cell_side = (mesh.area() / num_seeds.max(1) as f64).sqrt();
     let target_edge = cell_side / 6.0;
     let mut mesh = mesh;
+    // Cada subdivision parte a la mitad la arista media. Los niveles se
+    // calculan antes de girar aristas para no cambiar la resolucion.
     let mut avg_edge = mesh.mean_edge_length();
+    mesh.flip_coplanar_delaunay();
     while avg_edge > target_edge && mesh.faces.len() * 4 <= max_faces {
         mesh = mesh.subdivide();
-        avg_edge = mesh.mean_edge_length();
+        mesh.flip_coplanar_delaunay();
+        avg_edge *= 0.5;
     }
-    mesh.split_long_edges(2.0 * target_edge, max_faces);
+    // Partir primero las aristas mas largas: si se llega al tope de caras,
+    // que no se queden sin partir los triangulos grandes (caras planas con
+    // pocos triangulos) mientras se refina lo que ya era fino.
+    let longest = mesh
+        .edges_unique()
+        .iter()
+        .map(|[a, b]| dist(mesh.vertices[*a as usize], mesh.vertices[*b as usize]))
+        .fold(0.0, f64::max);
+    let mut h = longest;
+    while h > 2.0 * target_edge && mesh.faces.len() < max_faces {
+        h = (h * 0.5).max(2.0 * target_edge);
+        mesh.split_long_edges(h, max_faces);
+        mesh.flip_coplanar_delaunay();
+    }
     mesh
+}
+
+/// Coseno maximo del angulo entre normales para considerar dos caras
+/// coplanarias al girar su arista (~0,5 grados).
+const FLIP_COPLANAR_COS: f64 = 0.99996;
+/// Giros maximos por cara (por si los redondeos hicieran ciclar).
+const FLIP_MAX_PER_FACE: usize = 30;
+
+impl Mesh {
+    /// Gira las aristas entre caras coplanarias que no cumplen Delaunay
+    /// (angulos opuestos que suman mas de 180 grados). En una zona plana no
+    /// cambia la forma, pero cambia los triangulos aguja (caras planas de
+    /// muchos modelos, en abanico) por triangulos bien proporcionados. Con
+    /// agujas, la subdivision deja aristas largas y estrechas y las fronteras
+    /// Voronoi salen en zigzag: bultos y tramos sueltos en esas caras.
+    /// Algoritmo de Lawson con cola: al girar una arista se revisan las
+    /// cuatro de alrededor. Devuelve cuantas aristas ha girado.
+    pub fn flip_coplanar_delaunay(&mut self) -> usize {
+        let v = &self.vertices;
+        let faces = &mut self.faces;
+        let mut edge: HashMap<(u32, u32), u32> = HashMap::with_capacity(faces.len() * 3);
+        for (i, f) in faces.iter().enumerate() {
+            for k in 0..3 {
+                edge.insert((f[k], f[(k + 1) % 3]), i as u32);
+            }
+        }
+        let cot = |o: Vec3, p: Vec3, q: Vec3| {
+            let (e1, e2) = (sub(p, o), sub(q, o));
+            dot(e1, e2) / norm(cross(e1, e2)).max(1e-300)
+        };
+        let mut queue: Vec<(u32, u32)> = edge.keys().filter(|(a, b)| a < b).copied().collect();
+        let max_flips = faces.len() * FLIP_MAX_PER_FACE;
+        let mut flips = 0;
+        while let Some((a, b)) = queue.pop() {
+            if flips >= max_flips {
+                break;
+            }
+            let (Some(&fi), Some(&gi)) = (edge.get(&(a, b)), edge.get(&(b, a))) else {
+                continue;
+            };
+            let (fi, gi) = (fi as usize, gi as usize);
+            if fi == gi {
+                continue;
+            }
+            let (f, g) = (faces[fi], faces[gi]);
+            let (Some(&c), Some(&d)) = (
+                f.iter().find(|&&x| x != a && x != b),
+                g.iter().find(|&&x| x != a && x != b),
+            ) else {
+                continue;
+            };
+            if c == d || edge.contains_key(&(c, d)) || edge.contains_key(&(d, c)) {
+                continue;
+            }
+            let (pa, pb, pc, pd) = (v[a as usize], v[b as usize], v[c as usize], v[d as usize]);
+            // Orientacion de f como (a, b, c): normal de la cara tal cual.
+            let n1 = cross(sub(pb, pa), sub(pc, pa));
+            let n2 = cross(sub(pa, pb), sub(pd, pb));
+            let (l1, l2) = (norm(n1), norm(n2));
+            if l1 < 1e-300 || l2 < 1e-300 || dot(n1, n2) < FLIP_COPLANAR_COS * l1 * l2 {
+                continue;
+            }
+            // Delaunay: cot(angulo en c) + cot(angulo en d) >= 0.
+            if cot(pc, pa, pb) + cot(pd, pb, pa) >= -1e-9 {
+                continue;
+            }
+            // Las caras nuevas deben mirar hacia el mismo lado
+            // (cuadrilatero convexo).
+            let m1 = cross(sub(pa, pc), sub(pd, pc));
+            let m2 = cross(sub(pb, pd), sub(pc, pd));
+            if dot(m1, n1) <= 0.0 || dot(m2, n1) <= 0.0 {
+                continue;
+            }
+            faces[fi] = [c, a, d];
+            faces[gi] = [d, b, c];
+            edge.remove(&(a, b));
+            edge.remove(&(b, a));
+            for (x, y, z) in [
+                (c, a, fi),
+                (a, d, fi),
+                (d, c, fi),
+                (d, b, gi),
+                (b, c, gi),
+                (c, d, gi),
+            ] {
+                edge.insert((x, y), z as u32);
+            }
+            queue.extend([(c, a), (a, d), (d, b), (b, c)]);
+            flips += 1;
+        }
+        flips
+    }
 }
 
 impl Mesh {
@@ -454,6 +566,39 @@ mod tests {
         assert!((s.area() - m.area()).abs() < 1e-12);
         assert!((s.volume() - m.volume()).abs() < 1e-12);
         assert!(s.is_watertight());
+    }
+
+    #[test]
+    fn el_giro_de_aristas_quita_las_agujas_de_una_cara_plana() {
+        // Abanico de agujas: un rectangulo plano largo triangulado desde una
+        // esquina (como las caras planas de muchos STL).
+        let mut verts: Vec<Vec3> = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
+        verts.extend((0..=10).rev().map(|i| [i as f64, 1.0, 0.0]));
+        let n = verts.len();
+        verts.push([5.0, 0.5, -1.0]);
+        let mut faces: Vec<[u32; 3]> = (1..n as u32 - 1).map(|i| [0, i, i + 1]).collect();
+        // Piramide por debajo para cerrar la malla.
+        faces.extend((0..n as u32).map(|i| [(i + 1) % n as u32, i, n as u32]));
+        let mut m = Mesh::new(verts, faces);
+        let worst = |m: &Mesh| {
+            (0..m.faces.len())
+                .filter(|&f| m.faces[f].iter().all(|&i| m.vertices[i as usize][2] == 0.0))
+                .map(|f| {
+                    let [a, b, c] = m.triangle(f);
+                    let e = [dist(a, b), dist(b, c), dist(c, a)];
+                    e.iter().cloned().fold(0.0, f64::max)
+                        / e.iter().cloned().fold(f64::MAX, f64::min)
+                })
+                .fold(0.0, f64::max)
+        };
+        let (area, vol) = (m.area(), m.volume());
+        let antes = worst(&m);
+        assert!(m.flip_coplanar_delaunay() > 0);
+        assert!(m.is_watertight());
+        assert!((m.area() - area).abs() < 1e-9 && (m.volume() - vol).abs() < 1e-9);
+        // Los lados del cono no se tocan (no son coplanarios).
+        assert!(m.faces.iter().filter(|f| f.contains(&(n as u32))).count() == n);
+        assert!(worst(&m) < antes * 0.6, "{} -> {}", antes, worst(&m));
     }
 
     #[test]

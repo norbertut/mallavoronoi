@@ -57,7 +57,7 @@ pub struct Options {
     pub tube_mm: Option<f64>,
     /// Con `tube_mm`: multiplicador del lado de celda (menos / mas agujeros).
     pub hole_scale: f64,
-    /// Tope de celdas; si se alcanza, el tubo sale mas grueso de lo pedido.
+    /// Tope de celdas; si se alcanza, las celdas crecen (el tubo no cambia).
     pub max_cells: usize,
 }
 
@@ -102,7 +102,7 @@ pub struct Output {
     pub t_total: f64,
     /// Celdas usadas en total.
     pub cells: usize,
-    /// Se alcanzo `max_cells`: el tubo es mas grueso que `tube_mm`.
+    /// Se alcanzo `max_cells`: los agujeros salen mas grandes de lo normal.
     pub cells_capped: bool,
 }
 
@@ -128,6 +128,10 @@ impl Output {
 
 struct PieceResult {
     mesh: Mesh,
+    /// Celdas usadas (con celdas segun el detalle salen del mapa de detalle).
+    cells: usize,
+    /// Se alcanzo el tope de celdas de la pieza.
+    capped: bool,
     curves: usize,
     params: TubeParams,
     loose_removed: usize,
@@ -138,17 +142,18 @@ fn run_piece(
     input: Mesh,
     cells: usize,
     rng: u64,
+    max_cells: usize,
     opts: &Options,
     refine: &RefineOpts,
 ) -> Result<PieceResult, String> {
     let t = Timer::start();
-    let (c, ref_side) = match opts.adaptive {
-        Some(ratio) if ratio > 1.0 => adaptive_curves(input, cells, rng, opts, ratio),
-        _ => {
+    let (c, ref_side, used, capped) = match opts.adaptive {
+        Some(max_rel) => adaptive_curves(input, cells, rng, max_cells, opts, max_rel),
+        None => {
             let m = mesh::ensure_resolution(input, cells, MAX_SUBDIVIDED_FACES);
             let c = voronoi::generate_curves(&m, cells, rng, opts.lloyd);
             let side = c.cell_side;
-            (c, side)
+            (c, side, cells, false)
         }
     };
     if c.paths.is_empty() {
@@ -157,7 +162,12 @@ fn run_piece(
         );
     }
     let t_voronoi = t.secs();
-    let r = ref_side * opts.radius_frac;
+    // Con grosor en mm el tubo es exactamente ese, aunque se haya llegado
+    // al tope de celdas (entonces crecen los agujeros, no el tubo).
+    let r = match opts.tube_mm {
+        Some(d) => d / 2.0,
+        None => ref_side * opts.radius_frac,
+    };
     let mut p = TubeParams::for_radius(r);
     if let Some(v) = opts.voxel_frac {
         p.voxel = v * r;
@@ -174,6 +184,8 @@ fn run_piece(
     }
     Ok(PieceResult {
         mesh,
+        cells: used,
+        capped,
         curves: c.paths.len(),
         params: p,
         loose_removed,
@@ -181,30 +193,50 @@ fn run_piece(
     })
 }
 
-/// Curvas con celdas segun el detalle (ver `adaptive`). Devuelve tambien
-/// el lado de referencia para el grosor del tubo (el de las celdas
-/// uniformes), el mismo en toda la pieza.
+/// Curvas con celdas segun el detalle (ver `adaptive`). `cells` son las
+/// celdas uniformes (fijan la celda estandar y el tubo); las celdas reales
+/// salen del mapa de detalle: lado entre `adapt_min` diametros de tubo y
+/// `max_rel` veces la celda estandar. Devuelve las curvas, el lado de
+/// referencia del tubo (el estandar, igual en toda la pieza), las celdas
+/// usadas y si se llego a `max_cells`.
 fn adaptive_curves(
     input: Mesh,
     cells: usize,
     rng: u64,
+    max_cells: usize,
     opts: &Options,
-    ratio: f64,
-) -> (voronoi::VoronoiCurves, f64) {
-    let cell_side = (input.area() / cells.max(1) as f64).sqrt();
+    max_rel: f64,
+) -> (voronoi::VoronoiCurves, f64, usize, bool) {
+    let area = input.area();
+    let cell_side = (area / cells.max(1) as f64).sqrt();
+    let diameter = opts.tube_mm.unwrap_or(2.0 * opts.radius_frac * cell_side);
+    let min_side = (opts.adapt_min * diameter).min(cell_side);
+    let max_side = max_rel.max(1.0) * cell_side;
     // Resolucion suficiente para las celdas mas pequenas.
-    let fine = (cells as f64 * ratio * ratio) as usize;
+    let fine = (area / (min_side * min_side)) as usize;
     let m = mesh::ensure_resolution(input, fine, MAX_SUBDIVIDED_FACES);
-    let h = adaptive::size_field(&m, cell_side, ratio);
-    let diameter = 2.0 * opts.radius_frac * cell_side;
-    let sides = adaptive::local_sides_min(&m, &h, cells, opts.adapt_min * diameter);
-    let mut seeds = adaptive::sample_seeds(&m, &sides, cells, &mut Rng::new(rng));
+    let t = adaptive::detail_level(&m, cell_side);
+    let mut sides = adaptive::sides_from_detail(&t, min_side, max_side);
+    let mut n = adaptive::cell_count(&m, &sides);
+    // Tope de memoria: si hay demasiado detalle, todas las celdas crecen
+    // (el tubo no cambia).
+    let capped = n > max_cells as f64;
+    if capped {
+        let k = (n / max_cells as f64).sqrt();
+        sides.iter_mut().for_each(|s| *s *= k);
+        n = max_cells as f64;
+    }
+    let count = (n.round() as usize).max(MIN_CELLS_PER_PIECE);
+    let mut seeds = adaptive::sample_seeds(&m, &sides, count, &mut Rng::new(rng));
     adaptive::lloyd_weighted(&m, &sides, &mut seeds, opts.lloyd);
-    let min_side = adaptive::side_percentile(&m, &sides, 0.02);
-    // Tubo del grosor de las celdas uniformes, igual en toda la pieza.
+    let spacing = adaptive::side_percentile(&m, &sides, 0.02) / 6.0;
+    let biggest = sides.iter().copied().fold(0.0, f64::max);
+    let used = seeds.len();
     (
-        voronoi::curves_from_seeds(&m, seeds, cell_side, min_side / 6.0),
+        voronoi::curves_from_seeds(&m, seeds, cell_side, spacing, biggest, diameter),
         cell_side,
+        used,
+        capped,
     )
 }
 
@@ -231,6 +263,7 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
     let mut out = Mesh::default();
     let mut parts = Vec::with_capacity(pieces.len());
     let (mut curves, mut loose_removed, mut t_voronoi) = (0, 0, 0.0);
+    let (mut used_cells, mut capped) = (0, total_cells < wanted);
     let mut main: Option<(f64, TubeParams)> = None;
     for (i, (piece, area)) in pieces.into_iter().zip(&areas).enumerate() {
         let share = area / total_area;
@@ -245,7 +278,11 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
             }
             // La primera pieza usa la semilla tal cual: con una sola pieza el
             // resultado es el mismo que antes de separar en piezas.
-            let r = run_piece(piece, cells, opts.rng.wrapping_add(i as u64), opts, &refine)?;
+            let max_cells = ((opts.max_cells as f64 * share) as usize).max(MIN_CELLS_PER_PIECE);
+            let rng = opts.rng.wrapping_add(i as u64);
+            let r = run_piece(piece, cells, rng, max_cells, opts, &refine)?;
+            used_cells += r.cells;
+            capped |= r.capped;
             curves += r.curves;
             loose_removed += r.loose_removed;
             t_voronoi += r.t_voronoi;
@@ -276,8 +313,8 @@ pub fn run(input: Mesh, opts: &Options) -> Result<Output, String> {
         loose_removed,
         t_voronoi,
         t_total: t.secs(),
-        cells: total_cells,
-        cells_capped: total_cells < wanted,
+        cells: used_cells,
+        cells_capped: capped,
     })
 }
 
@@ -305,8 +342,8 @@ pub fn options_from_form(field: impl Fn(&str) -> Option<String>) -> Options {
         tube_mm: Some(presets::tube_mm_for(&text("thick"))),
         hole_scale: presets::hole_scale_for(&text("holes")),
         adaptive: match text("cellSize").as_str() {
-            "adaptive" => Some(adaptive::DEFAULT_RATIO),
-            "adaptive_strong" => Some(adaptive::STRONG_RATIO),
+            "adaptive" => Some(adaptive::DEFAULT_MAX),
+            "adaptive_strong" => Some(adaptive::STRONG_MAX),
             _ => None,
         },
         ..Options::default()
@@ -432,7 +469,7 @@ mod tests {
         assert!(opts.adaptive.is_some());
         let strong =
             options_from_form(|k| (k == "cellSize").then(|| "adaptive_strong".to_string()));
-        assert_eq!(strong.adaptive, Some(adaptive::STRONG_RATIO));
+        assert_eq!(strong.adaptive, Some(adaptive::STRONG_MAX));
         opts.tube_mm = None;
         opts.cells = 120;
         opts.refine.reduction = Reduction::None;

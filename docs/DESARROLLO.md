@@ -87,13 +87,28 @@ Diferencias con la aplicación:
 ## Pipeline
 
 1. **Cargar y subdividir** hasta que la arista media sea ~1/6 del lado de celda.
+   Después se parten las aristas que siguen siendo largas, de la más larga a
+   la más corta (si se llega al tope de caras, las zonas planas no se quedan
+   sin partir). Tras cada paso se giran las aristas entre triángulos
+   coplanarios hasta cumplir Delaunay: las caras planas de muchos STL son un
+   abanico de triángulos aguja y, sin este giro, las fronteras Voronoi salían
+   en zigzag (rayas y bultos en la base plana de un perro tumbado).
 2. **Semillas**: muestreo uniforme por área con distancia mínima (Poisson
    aproximado) + 5 iteraciones de Lloyd. RNG con semilla fija: mismo
    resultado en cualquier ordenador.
 3. **Curvas Voronoi**: cada vértice pertenece a la celda de su semilla más
    cercana; las caras con 3 celdas distintas son vértices Voronoi; cada par de
    celdas vecinas da una curva (con el centroide de su frontera como punto
-   intermedio).
+   intermedio). Solo cuentan las semillas cuya normal no sea casi opuesta a
+   la del vértice (más de 120°): en una lámina fina, como una oreja, la cara
+   de delante y la de detrás tienen celdas distintas y la frontera cae en el
+   canto, que queda perfilado por un tubo. Antes las celdas cruzaban el canto,
+   lo mordían y el tubo que lo cruzaba quedaba como un saliente. Cada celda
+   queda además de una sola pieza: los trozos sueltos (islas que salían en
+   zonas finas, con contornos que quedaban como lazos colgando o pinchos) y
+   las celdas de menos de 2 diámetros² pasan a las celdas vecinas. Al final se quitan las curvas
+   con un extremo suelto (que no toca otra curva de una celda común ni el
+   borde de la malla): serían tubos acabados en el aire.
 4. **Tubos**: campo de distancia con signo a los segmentos de las curvas en una
    rejilla dispersa (bloques de 8^3 voxels, voxel = 0,3 r), extraido con
    marching tetrahedra.
@@ -146,21 +161,26 @@ las lisas, con el **mismo grosor de tubo** en toda la pieza.
    casillas de un cuarto de celda, ángulo medio de dispersión de las normales
    (en vez de 1 − cos, que apenas responde a curvaturas moderadas), una
    pasada de suavizado y saturación en 0,28. Manda el mayor de los dos.
-2. **Tamaño relativo** `h` entre 1/ratio y 1. Ratio 4 por defecto; la
-   opción «más contraste» (`cellSize=adaptive_strong`) usa 6.
-3. **Celda mínima**: ningún lado baja de 3 diámetros de tubo
-   (`MIN_DIAMETERS`); si no, el agujero se tapa y la zona sale maciza. La
-   escala se reajusta (bisección) para seguir repartiendo las mismas celdas.
-4. **Semillas** con densidad 1/h² (radio de rechazo variable) y Lloyd
-   ponderado por 1/h⁴ (la densidad que en una teselación centroidal da lado h).
-5. **Malla**: se subdivide para `celdas × ratio²` (resolución de las celdas
-   pequeñas); los puntos de cada curva van cada `lado_mínimo / 6`.
-6. **Grosor**: el de las celdas uniformes (`radius_frac × lado uniforme`),
-   igual en toda la pieza. Antes el tubo se adelgazaba para no cerrar las
-   celdas pequeñas; con el grosor en mm fijo, manda la celda mínima.
+2. **Lado absoluto por cara**, ligado al tubo: de la celda mínima (3
+   diámetros, `MIN_DIAMETERS`; más pequeña el agujero se tapa) con detalle
+   máximo a la celda máxima (2 veces la estándar, `DEFAULT_MAX`; 3 con «más
+   contraste», `cellSize=adaptive_strong`) en zona lisa, interpolando en
+   escala logarítmica.
+3. **Número de celdas**: sale de esos lados (suma de área / lado²), no es
+   fijo. Antes se repartía un número fijo y, con la celda mínima limitada,
+   todo el contraste agrandaba las grandes: en una pieza de 11 cm con «más
+   contraste» salían agujeros de 2–3 cm. Si se pasa del tope de celdas,
+   todas crecen por igual.
+4. **Semillas** con densidad 1/lado² (radio de rechazo variable) y Lloyd
+   ponderado por 1/lado⁴ (la densidad que en una teselación centroidal da
+   ese lado).
+5. **Malla**: se subdivide para la celda mínima; los puntos de cada curva van
+   cada `lado_mínimo / 6`.
+6. **Grosor**: el elegido en mm (o el de las celdas uniformes en la CLI sin
+   `--tube`), igual en toda la pieza.
 
-Probado con varias figuras (renders en las notas privadas). Con un perro
-de 45 cm y tubo de 1 mm salen ~14 500 celdas, sin zonas macizas.
+Probado con el perro tumbado a 11 y 45 cm (renders en las notas privadas):
+sin zonas macizas y sin agujeros enormes en los costados.
 
 ## Grosor del tubo en mm
 
@@ -173,7 +193,8 @@ proporciones de antes (372 : 641 : 894 celdas). En la CLI: `--tube D`.
 
 Topes (`pipeline::MAX_CELLS` = 15 000 en la aplicación, `WEB_MAX_CELLS` =
 1200 en la web): la memoria crece ~1 GB por cada 1000 celdas (6,6 GB con
-6450). Si se llega al tope, el tubo sale más grueso y la página lo avisa.
+6450). Si se llega al tope, el tubo mantiene su grosor, los agujeros salen
+más grandes y la página lo avisa.
 El tope de la aplicación también protege de modelos en metros o pulgadas.
 
 ## Varias piezas
@@ -272,15 +293,7 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       OrcaSlicer.
 - [x] **Celdas según el detalle** (ver sección propia). Ajuste fino
       pendiente con más modelos.
-- [ ] **Tope a la celda grande en «según el detalle»** (siguiente tarea).
-      En piezas pequeñas (perro de 11 cm, tubo de 1 mm, ~900 celdas) la
-      celda mínima de 3 diámetros apenas deja encoger las pequeñas, y como el
-      número de celdas es fijo, todo el contraste agranda las grandes: con
-      «más contraste» (×6) salen agujeros de 2–3 cm en los costados.
-      Propuesta: tamaños absolutos ligados al tubo. Celda pequeña = 3
-      diámetros; grande con tope (~2× la estándar en «según el detalle» y
-      ~3× en «más contraste»); el número de celdas sale del área y del mapa
-      de detalle en vez de ser fijo. Probar con el perro tumbado a 11 y 45 cm
-      (modelo y renders en las notas privadas).
+- [x] **Tope a la celda grande en «según el detalle»**: tamaños absolutos
+      ligados al tubo (ver la sección de celdas según el detalle).
 - [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
       se usan las del sistema).

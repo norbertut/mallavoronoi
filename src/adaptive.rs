@@ -21,13 +21,13 @@ use crate::mesh::{Mesh, Vec3, add, cross, norm, scale, sub};
 use crate::rng::Rng;
 use std::collections::HashMap;
 
-/// Diferencia maxima de tamano (lado) entre la celda mas pequena y la mas
-/// grande.
-pub const DEFAULT_RATIO: f64 = 4.0;
+/// Lado de la celda mas grande (zonas lisas) respecto a la celda estandar
+/// del tubo elegido. Con tope: si no, en piezas con pocas celdas todo el
+/// contraste iba a agrandar las grandes (agujeros de varios cm).
+pub const DEFAULT_MAX: f64 = 2.0;
 
-/// Opcion «mas contraste»: celdas pequenas aun mas pequenas y grandes mas
-/// grandes (relieve de caras mas marcado, zonas lisas muy abiertas).
-pub const STRONG_RATIO: f64 = 6.0;
+/// Opcion «mas contraste»: celdas grandes aun mas grandes.
+pub const STRONG_MAX: f64 = 3.0;
 
 /// El tubo tiene el mismo grosor en toda la pieza; la celda mas pequena no
 /// baja de este numero de diametros de tubo (si no, el agujero se tapa).
@@ -43,8 +43,9 @@ const DETAIL_SATURATION: f64 = 0.35;
 const FINE_GRID: f64 = 0.25;
 const FINE_SATURATION: f64 = 0.28;
 
-/// Tamano relativo de celda por cara, en `[1/ratio, 1]`.
-pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
+/// Nivel de detalle por cara, en `[0, 1]` (0 = zona lisa, 1 = maximo).
+/// `cell_side` (la celda estandar) fija la escala de las rejillas.
+pub fn detail_level(mesh: &Mesh, cell_side: f64) -> Vec<f64> {
     let centers: Vec<Vec3> = (0..mesh.faces.len())
         .map(|f| mesh.triangle_center(f))
         .collect();
@@ -54,14 +55,10 @@ pub fn size_field(mesh: &Mesh, cell_side: f64, ratio: f64) -> Vec<f64> {
         let t = (d / sat).min(1.0);
         t * t * (3.0 - 2.0 * t)
     };
-    let min_h = 1.0 / ratio.max(1.0);
     coarse
         .iter()
         .zip(&fine)
-        .map(|(c, f)| {
-            let t = ramp(*c, DETAIL_SATURATION).max(ramp(*f, FINE_SATURATION));
-            1.0 + (min_h - 1.0) * t
-        })
+        .map(|(c, f)| ramp(*c, DETAIL_SATURATION).max(ramp(*f, FINE_SATURATION)))
         .collect()
 }
 
@@ -133,41 +130,21 @@ fn detail_map(mesh: &Mesh, centers: &[Vec3], g: f64, angular: bool, passes: usiz
         .collect()
 }
 
-/// Lado de celda real de cada cara para repartir `count` celdas.
-pub fn local_sides(mesh: &Mesh, h: &[f64], count: usize) -> Vec<f64> {
-    let total: f64 = (0..mesh.faces.len())
-        .map(|f| mesh.face_area(f) / (h[f] * h[f]))
-        .sum();
-    let s = (total / count.max(1) as f64).sqrt();
-    h.iter().map(|x| x * s).collect()
+/// Lado de celda absoluto por cara: `max_side` en zona lisa (detalle 0) y
+/// `min_side` con el detalle maximo, interpolado en escala logaritmica (el
+/// paso entre tamanos se ve igual de gradual en toda la pieza).
+pub fn sides_from_detail(t: &[f64], min_side: f64, max_side: f64) -> Vec<f64> {
+    let k = (min_side / max_side).ln();
+    t.iter().map(|x| max_side * (k * x).exp()).collect()
 }
 
-/// Como `local_sides`, pero ningun lado baja de `min_side` (con un tubo de
-/// grosor constante, una celda demasiado pequena se tapa). La escala se
-/// reajusta para seguir repartiendo `count` celdas.
-pub fn local_sides_min(mesh: &Mesh, h: &[f64], count: usize, min_side: f64) -> Vec<f64> {
-    let areas: Vec<f64> = (0..mesh.faces.len()).map(|f| mesh.face_area(f)).collect();
-    let cells = |s: f64| -> f64 {
-        areas
-            .iter()
-            .zip(h)
-            .map(|(a, x)| a / (x * s).max(min_side).powi(2))
-            .sum()
-    };
-    // Celdas en funcion de la escala: decreciente. Biseccion en log.
-    let (mut lo, mut hi) = (1e-9f64, 1.0f64);
-    while cells(hi) > count as f64 {
-        hi *= 2.0;
-    }
-    for _ in 0..60 {
-        let mid = (lo * hi).sqrt();
-        if cells(mid) > count as f64 {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    h.iter().map(|x| (x * hi).max(min_side)).collect()
+/// Celdas que salen con esos lados: suma de area / lado^2.
+pub fn cell_count(mesh: &Mesh, sides: &[f64]) -> f64 {
+    sides
+        .iter()
+        .enumerate()
+        .map(|(f, s)| mesh.face_area(f) / (s * s))
+        .sum()
 }
 
 /// Semillas con densidad segun el lado local: candidatas por area / lado^2
@@ -277,7 +254,8 @@ mod tests {
 
     #[test]
     fn la_zona_fina_tiene_celdas_mas_pequenas() {
-        // Capsula gruesa unida a una fina: la fina debe salir con h menor.
+        // Capsula gruesa unida a una fina: la fina debe salir con mas
+        // detalle (celdas mas pequenas).
         let thick = build_tubes(
             &[vec![[0.0, 0.0, 0.0], [40.0, 0.0, 0.0]]],
             &TubeParams::for_radius(10.0),
@@ -289,7 +267,7 @@ mod tests {
         );
         m.append(&thin);
         let cell_side = (m.area() / 200.0).sqrt();
-        let h = size_field(&m, cell_side, 3.0);
+        let h = detail_level(&m, cell_side);
         let mean = |pred: &dyn Fn(Vec3) -> bool| {
             let (mut s, mut n) = (0.0, 0.0);
             for (f, hf) in h.iter().enumerate() {
@@ -302,10 +280,11 @@ mod tests {
         };
         let h_thick = mean(&|c| c[0] > 10.0 && c[0] < 30.0);
         let h_thin = mean(&|c| c[0] > 55.0 && c[0] < 70.0);
-        assert!(h_thin < h_thick * 0.7, "fina {h_thin} vs gruesa {h_thick}");
-        assert!(
-            h.iter()
-                .all(|x| (1.0 / 3.0 - 1e-9..=1.0 + 1e-9).contains(x))
-        );
+        assert!(h_thin > h_thick + 0.3, "fina {h_thin} vs gruesa {h_thick}");
+        assert!(h.iter().all(|x| (0.0..=1.0).contains(x)));
+        // Lados entre el minimo y el maximo, con los extremos exactos.
+        let s = sides_from_detail(&[0.0, 0.5, 1.0], 2.0, 8.0);
+        assert!((s[0] - 8.0).abs() < 1e-9 && (s[1] - 4.0).abs() < 1e-9);
+        assert!((s[2] - 2.0).abs() < 1e-9);
     }
 }

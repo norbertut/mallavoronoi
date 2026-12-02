@@ -21,7 +21,8 @@ Uso:
       --lloyd L        relajacion de las semillas (por defecto 5)
       --adaptive       celdas segun el detalle (pequenas en zonas finas y
                        curvas, grandes en las lisas; mismo grosor de tubo)
-      --adapt-ratio R  diferencia maxima de tamano de celda (por defecto 4)
+      --adapt-max M    celda mas grande respecto a la estandar (por defecto 2;
+                       mas contraste = 3)
       --adapt-min K    celda minima en diametros de tubo (por defecto 3)
       --rng S          semilla aleatoria (mismo valor = mismo resultado)
       --faces N        reducir hasta N caras (por defecto 2000000)
@@ -232,13 +233,10 @@ fn tubes_cmd(args: &[String]) -> std::io::Result<()> {
             },
             organic_iters: opt(args, "--organic", rd.organic_iters)?,
         },
-        // --adaptive: celdas segun el detalle; --adapt-ratio R cambia la
-        // diferencia maxima de tamano (por defecto 2).
-        adaptive: if args
-            .iter()
-            .any(|a| a == "--adaptive" || a == "--adapt-ratio")
-        {
-            Some(opt(args, "--adapt-ratio", adaptive::DEFAULT_RATIO)?)
+        // --adaptive: celdas segun el detalle; --adapt-max M cambia el tamano
+        // de la celda mas grande respecto a la estandar (por defecto 2).
+        adaptive: if args.iter().any(|a| a == "--adaptive" || a == "--adapt-max") {
+            Some(opt(args, "--adapt-max", adaptive::DEFAULT_MAX)?)
         } else {
             None
         },
