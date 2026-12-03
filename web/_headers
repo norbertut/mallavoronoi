@@ -2,8 +2,15 @@
 /static/mallavoronoi.wasm
   Content-Type: application/wasm
   Cache-Control: public, max-age=3600
+/static/mallavoronoi-mt.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=3600
 /static/fonts/*
   Cache-Control: public, max-age=2592000
+# COOP/COEP: aislan la pagina para poder usar memoria compartida (varios
+# nucleos). Todo lo que carga la pagina es del mismo dominio.
 /*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

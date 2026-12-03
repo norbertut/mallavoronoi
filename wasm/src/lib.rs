@@ -10,6 +10,13 @@
 //! Resultados (indice de `mv_result_*`): 0 = fichero de salida, 1 = vista
 //! previa, 2 = resumen JSON o, si `mv_process` devuelve 1, el mensaje de
 //! error.
+//!
+//! Se compila de dos formas (`web/build.sh`):
+//! - `wasm32-unknown-unknown`: un solo nucleo, sirve en cualquier navegador.
+//! - `wasm32-wasip1-threads`: varios nucleos. Memoria compartida entre Web
+//!   Workers (necesita las cabeceras COOP/COEP); `static/worker.js` da las
+//!   pocas funciones WASI que usa la biblioteca estandar y crea los hilos.
+//!   Antes de `mv_process` hay que llamar a `mv_init_threads`.
 
 use mallavoronoi::lang::Lang;
 use mallavoronoi::{io, pipeline};
@@ -126,6 +133,20 @@ pub extern "C" fn mv_result_ptr(k: usize) -> *const u8 {
 pub extern "C" fn mv_result_len(k: usize) -> usize {
     let r = RESULTS.lock().unwrap_or_else(|e| e.into_inner());
     r.get(k).map_or(0, Vec::len)
+}
+
+/// Arranca el grupo de hilos de rayon con `n` hilos (solo en la version de
+/// varios nucleos). Devuelve 0 si ha ido bien.
+#[cfg(target_os = "wasi")]
+#[unsafe(no_mangle)]
+pub extern "C" fn mv_init_threads(n: usize) -> u32 {
+    match rayon::ThreadPoolBuilder::new()
+        .num_threads(n.max(1))
+        .build_global()
+    {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
 }
 
 /// Libera los resultados guardados (cuando la web ya los ha copiado).

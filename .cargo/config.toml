@@ -1,0 +1,4 @@
+# Version web de varios nucleos (web/build.sh): memoria compartida de hasta
+# 4 GB (lo maximo en wasm32).
+[target.wasm32-wasip1-threads]
+rustflags = ["-C", "link-arg=--max-memory=4294967296"]

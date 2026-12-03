@@ -11,3 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 mallavoronoi = { path = ".." }
+rayon = "1"

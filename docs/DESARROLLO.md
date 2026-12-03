@@ -41,19 +41,42 @@ La misma página funciona de dos formas, según `<meta name="mv-backend">` en
   WebAssembly (`wasm/`), en un Web Worker (`static/worker.js`) para que la
   página no se congele. El fichero no sale del ordenador del usuario.
 
-`bash web/build.sh` compila `wasm/` (`--target wasm32-unknown-unknown`) y monta
-`web/dist` (unos 600 KB): `index.html` en modo `wasm`, `static/` y
-`static/mallavoronoi.wasm`. Se sirve con cualquier alojamiento estático. Para
-probarla en local: `python -m http.server 5006 --directory web/dist`.
+`bash web/build.sh` compila `wasm/` dos veces y monta `web/dist` (unos 2 MB):
+`index.html` en modo `wasm`, `static/` (con las fuentes) y los dos motores:
+
+- `static/mallavoronoi-mt.wasm` (`--target wasm32-wasip1-threads`, Rust
+  estable): varios núcleos. Necesita memoria compartida (`SharedArrayBuffer`),
+  que el navegador solo da si la página llega con las cabeceras COOP/COEP
+  (`web/_headers`; por eso todo lo que carga la página es del mismo dominio).
+  `static/worker.js` da las pocas funciones WASI que usa la biblioteca
+  estándar (reloj, aleatorios, `fd_write` para los pánicos) y `thread-spawn`:
+  cada hilo de rayon es otro Web Worker con el mismo módulo y la misma
+  memoria. Los workers de los hilos se crean antes de procesar (mientras el
+  motor trabaja, su worker está bloqueado y no podría crearlos), y el módulo
+  del hilo principal se instancia el primero: el primero en cargarse
+  inicializa la memoria y es el único que apunta su TLS al bloque estático
+  (si no, rayon falla con «cannot access a Thread Local Storage value»).
+  Memoria de hasta 4 GB (`.cargo/config.toml`).
+- `static/mallavoronoi.wasm` (`--target wasm32-unknown-unknown`): un núcleo,
+  sin requisitos. Se usa si el otro no se puede cargar.
+
+Para probarla en local con las cabeceras: `python web/servir.py` (puerto 5006).
+`?hilos=N` en la dirección fija el número de hilos (1 = motor de un núcleo).
 
 Interfaz del módulo (`wasm/src/lib.rs`): `mv_alloc` / `mv_free`, `mv_process`
-(fichero + opciones `clave=valor&...` con las mismas claves que el formulario)
-y `mv_result_ptr` / `mv_result_len` (0 fichero, 1 vista previa, 2 JSON o error).
+(fichero + opciones `clave=valor&...` con las mismas claves que el formulario),
+`mv_result_ptr` / `mv_result_len` (0 fichero, 1 vista previa, 2 JSON o error)
+y, solo en el de varios núcleos, `mv_init_threads(n)`. Si un hilo falla, el
+hilo principal se queda esperando: el hilo avisa a la página por un
+`BroadcastChannel` y la página termina el worker.
 
 Diferencias con la aplicación:
 
-- Un solo núcleo (en el navegador no hay hilos sin COOP/COEP y una compilación
-  especial): el cilindro estándar tarda ~36 s (la aplicación, ~8 s).
+- Hasta 4 hilos: el cilindro estándar tarda ~14-17 s (un núcleo, ~32 s; la
+  aplicación, ~9 s con 16 hilos). Con más hilos va más lento (8: ~15-19 s;
+  16: ~18-25 s): se estorban, probablemente en el reservador de memoria de
+  wasi-libc, que tiene un solo cerrojo. El resultado es idéntico byte a byte
+  con 1, 4 y 16 hilos, y la memoria apenas cambia (~1 GB).
 - Memoria: ~1,05 GB con las opciones estándar y ~1,45 GB con «más agujeros»
   (antes 1,8 y 2,5 GB). El tamaño del archivo de entrada apenas cuenta: la
   malla intermedia (~6,7M de caras) depende del número de celdas. Aunque
@@ -282,8 +305,11 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       Probada en local: cilindro en ~36 s con un núcleo, misma malla que la
       aplicación. GitHub Actions monta `web/dist` en cada cambio (artefacto
       `mallavoronoi-web`).
-- [ ] **Varios núcleos en la web** (opcional): hilos de WebAssembly con Rust
-      nightly (`build-std`, atomics) y cabeceras COOP/COEP.
+- [x] **Varios núcleos en la web**: `wasm32-wasip1-threads` (Rust estable),
+      Web Workers con memoria compartida y cabeceras COOP/COEP. Hasta 4 hilos,
+      unas 2 veces más rápida.
+- [ ] Que la web aproveche más de 4 hilos (probar otro reservador de memoria
+      con cachés por hilo).
 - [x] **Publicación web** en `https://mallavoronoi.norbertrovira.com`
       (Cloudflare Pages, proyecto `mallavoronoi`; CNAME en la zona DNS de OVH
       `mallavoronoi` -> `mallavoronoi.pages.dev.`). Se actualiza sola en cada

@@ -138,6 +138,13 @@
 
   let worker = null;
   let lastBlobUrl = null;
+  // ?hilos=N en la direccion fija los hilos del motor (1 = motor de un
+  // nucleo); para pruebas. Sin el, worker.js decide.
+  const THREADS = parseInt(new URLSearchParams(location.search).get("hilos"), 10) || 0;
+  // Si un hilo del motor de varios nucleos falla, el worker queda bloqueado y
+  // no puede responder: el hilo avisa por este canal (ver worker.js).
+  const crashName = "mallavoronoi-" + Math.random().toString(36).slice(2);
+  const crashChannel = "BroadcastChannel" in self ? new BroadcastChannel(crashName) : null;
   function processWasm(file) {
     return new Promise((resolve, reject) => {
       if (!worker) worker = new Worker("/static/worker.js");
@@ -159,7 +166,8 @@
         resolve({ data: JSON.parse(m.json), preview: m.preview, url: lastBlobUrl });
       };
       worker.onerror = () => fail("", true);
-      file.arrayBuffer().then(buf => worker.postMessage({ file: buf, opts: opts.toString() }, [buf]), reject);
+      if (crashChannel) crashChannel.onmessage = ev => { console.error(ev.data); fail("", true); };
+      file.arrayBuffer().then(buf => worker.postMessage({ file: buf, opts: opts.toString(), channel: crashName, threads: THREADS }, [buf]), reject);
     });
   }
 
