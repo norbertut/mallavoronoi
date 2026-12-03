@@ -1,7 +1,16 @@
 Convierte piezas 3D en mallas Voronoi listas para imprimir. Todo se procesa en tu ordenador.
 *Turns 3D parts into print-ready Voronoi meshes. Everything runs on your computer.*
 
-## Novedades en v0.1.4 / What's new
+## Novedades en v0.1.5 / What's new
+
+- **Fuentes incluidas**: la aplicación ya no descarga tipos de letra de internet; se ve igual sin conexión.
+- **Versión web con varios núcleos**: en navegadores que lo permiten va unas 2 veces más rápida, con el mismo resultado.
+- **Newsletter**: un apartado con enlace para apuntarse (se abre en el navegador; la aplicación no envía nada).
+- *Bundled fonts: the app no longer downloads typefaces from the internet and looks the same offline.*
+- *Multi-core web version: about 2 times faster in browsers that allow it, with the same result.*
+- *Newsletter: a section with a sign-up link (it opens in your browser; the app sends nothing).*
+
+## Novedades en v0.1.4
 
 - **Celdas según el detalle con tope**: la celda grande ya no crece sin límite; en piezas pequeñas con «más contraste» no salen agujeros enormes. Si se llega al máximo de celdas, crecen los agujeros y el tubo mantiene su grosor.
 - **Bases planas limpias**: desaparecen las rayas y bultos que salían en caras planas (por ejemplo, la base de una figura).
@@ -11,15 +20,6 @@ Convierte piezas 3D en mallas Voronoi listas para imprimir. Todo se procesa en t
 - *Clean flat faces: no more stripes and bumps on flat bases.*
 - *Thin areas (ears, fins): the edge is outlined by a tube, with no spikes.*
 - *No dangling tube ends.*
-
-## Novedades en v0.1.3
-
-- **Grosor del tubo en mm** (0,8 / 1 / 1,5): el mismo sea cual sea el tamaño de la pieza; el número de celdas sale de su área. Las piezas grandes tienen muchas más celdas.
-- **Celdas según el detalle**: más pequeñas en zonas finas y en el relieve (ojos, dientes), más grandes en las lisas, con el mismo grosor de tubo. Opción de más contraste.
-- **Menos memoria** en la reducción de caras: la web ya no falla con archivos que antes la desbordaban.
-- *Tube thickness in mm (0.8 / 1 / 1.5), the same whatever the part size; the number of cells follows from its area.*
-- *Cells that follow the detail: smaller on thin areas and relief, larger on smooth ones, same tube thickness. More-contrast option.*
-- *Lower memory use when reducing faces.*
 
 ## Descarga / Download
 
