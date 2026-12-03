@@ -214,6 +214,18 @@ a:hover { color: var(--nr-graphite); }
 .example .ex-credit a { color: var(--nr-grey); }
 .example.wide { grid-column: 1 / -1; }
 
+/* Newsletter: enlace externo, sin cargar servicios de terceros en la herramienta. */
+.newsletter { background: var(--nr-graphite); color: var(--nr-white); }
+.newsletter .wrap { padding-top: 48px; padding-bottom: 48px; display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: center; justify-content: space-between; }
+.newsletter-copy { flex: 1 1 420px; }
+.newsletter .eyebrow { color: var(--nr-orange); }
+.newsletter h2 { font-size: 2rem; line-height: 1.15; margin: 12px 0; }
+.newsletter p { margin: 0; color: var(--nr-light); max-width: 660px; }
+.newsletter-action { flex: 0 1 320px; }
+.newsletter-action .btn { width: 100%; }
+.newsletter-action .btn:focus-visible { outline: 2px solid var(--nr-white); outline-offset: 4px; }
+.newsletter-action .newsletter-note { margin-top: 12px; color: var(--nr-grey); font-size: .9rem; }
+
 /* Banda informativa */
 .info { background-color: var(--nr-paper); background-image: var(--nr-grid-paper); background-size: var(--nr-grid-paper-size); }
 .info .wrap { padding-top: 56px; padding-bottom: 64px; }
@@ -409,6 +421,20 @@ a:hover { color: var(--nr-graphite); }
           <div class="ex-credit"><a href="https://www.thingiverse.com/thing:979368" target="_blank" rel="noopener">«Dog»</a> de good54 · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a> · <span data-i18n="ex_modified">modificado con MallaVoronoi</span></div>
         </figcaption>
       </figure>
+    </div>
+  </div>
+</section>
+
+<section class="newsletter web-only" aria-labelledby="newsletter-title">
+  <div class="wrap">
+    <div class="newsletter-copy">
+      <div class="eyebrow" data-i18n="newsletter_eyebrow">Newsletter · Norbert Rovira</div>
+      <h2 id="newsletter-title" data-i18n="newsletter_title">Sigue aprendiendo a diseñar tus propias piezas</h2>
+      <p data-i18n="newsletter_text">En mi newsletter comparto consejos y recursos sobre Autodesk Fusion e impresión 3D.</p>
+    </div>
+    <div class="newsletter-action">
+      <a class="btn" id="newsletter-link" href="https://norbertrovira.com/?utm_source=mallavoronoi&amp;utm_medium=referral&amp;utm_campaign=newsletter_fusion#fluentform_3" target="_blank" rel="noopener" aria-describedby="newsletter-note" data-i18n="newsletter_button">Apuntarme a la newsletter</a>
+      <p class="newsletter-note" id="newsletter-note" data-i18n="newsletter_note">Se abre en otra pestaña. MallaVoronoi seguirá abierta.</p>
     </div>
   </div>
 </section>
