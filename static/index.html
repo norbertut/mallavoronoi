@@ -8,11 +8,15 @@
 <meta name="description" content="MallaVoronoi: convierte tus piezas 3D en una malla Voronoi lista para imprimir. Todo se procesa en tu ordenador.">
 <title>MallaVoronoi · Norbert Rovira</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<!-- Fuentes de la marca (SIL OFL). Sin internet se usan las del sistema. -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600&family=Anton&family=Barlow+Semi+Condensed:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<!-- Fuentes de la marca (SIL OFL, licencias en /static/fonts/), servidas desde
+     la propia página: se ven igual sin internet. Solo el juego latino. -->
+<link rel="preload" href="/static/fonts/barlow-semi-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 400; font-style: normal; font-display: swap; src: url("/static/fonts/barlow-semi-condensed-400.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-style: normal; font-display: swap; src: url("/static/fonts/barlow-semi-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-style: normal; font-display: swap; src: url("/static/fonts/barlow-semi-condensed-700.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400 600; font-style: normal; font-display: swap; src: url("/static/fonts/jetbrains-mono.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 600; font-style: normal; font-display: swap; src: url("/static/fonts/orbitron.woff2") format("woff2"); }
 :root {
   --nr-orange: #FF914D;
   --nr-orange-deep: #E0601A;

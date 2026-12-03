@@ -295,5 +295,5 @@ macOS pide clic derecho > Abrir. Firmarlos requiere certificados de pago
       pendiente con más modelos.
 - [x] **Tope a la celda grande en «según el detalle»**: tamaños absolutos
       ligados al tubo (ver la sección de celdas según el detalle).
-- [ ] Fuentes de la marca embebidas (ahora vienen de Google Fonts; sin internet
-      se usan las del sistema).
+- [x] Fuentes de la marca embebidas (woff2 en `static/fonts/`, dentro del
+      ejecutable y de la web; sin depender de Google Fonts).

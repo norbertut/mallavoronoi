@@ -22,6 +22,8 @@ fn mime(path: &Path) -> &'static str {
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
         "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain; charset=utf-8",
         "ttf" => "font/ttf",
         "eot" => "application/vnd.ms-fontobject",
         _ => "application/octet-stream",

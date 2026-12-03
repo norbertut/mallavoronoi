@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Monta la version web (estatica) en web/dist:
 #   index.html                 (la misma pagina, en modo "wasm")
-#   static/                    (app.js, i18n.js, viewer.js, worker.js, favicon)
+#   static/                    (app.js, i18n.js, viewer.js, worker.js, favicon, fonts/)
 #   static/mallavoronoi.wasm   (el motor compilado a WebAssembly)
 #   _headers                   (cabeceras para Cloudflare Pages / Netlify)
 # Se sirve con cualquier alojamiento estatico. Uso: bash web/build.sh
@@ -14,6 +14,7 @@ rm -rf web/dist
 mkdir -p web/dist/static
 cp static/app.js static/i18n.js static/viewer.js static/worker.js static/favicon.svg web/dist/static/
 cp -r static/img web/dist/static/img
+cp -r static/fonts web/dist/static/fonts
 cp target/wasm32-unknown-unknown/release/mallavoronoi_wasm.wasm web/dist/static/mallavoronoi.wasm
 sed 's|<meta name="mv-backend" content="server">|<meta name="mv-backend" content="wasm">|' \
   static/index.html > web/dist/index.html
