@@ -22,7 +22,7 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rustup instala sola la version de rust-toolchain.toml al usar cargo.
       - run: cargo --version
       - run: cargo fmt --check
@@ -49,7 +49,7 @@ jobs:
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo --version
       - name: musl (Linux estatico)
         if: matrix.nombre == 'linux-x64'
@@ -87,7 +87,7 @@ jobs:
           ./mallavoronoi --version
           zip -9 dist/mallavoronoi-macos.zip mallavoronoi LICENSE README.md README.en.md
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mallavoronoi-${{ matrix.nombre }}
           path: dist/*
@@ -98,10 +98,10 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo --version
       - run: bash web/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mallavoronoi-web
           path: web/dist
@@ -124,7 +124,7 @@ jobs:
       - name: Sin claves de Cloudflare
         if: env.TIENE_CLAVE != 'true'
         run: echo "Faltan los secretos de Cloudflare; no se publica la web."
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: env.TIENE_CLAVE == 'true'
         with:
           name: mallavoronoi-web
@@ -144,7 +144,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Comprobar que la etiqueta coincide con Cargo.toml
         run: |
           v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
@@ -154,7 +154,7 @@ jobs:
           fi
       # Solo los ejecutables (no la version web, que tambien es un artefacto
       # y lleva carpetas: con ella "gh release create" fallaba en la v0.1.2).
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: mallavoronoi-{windows-x64,macos,linux-x64}
